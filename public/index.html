@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MediRoute — Emergency Hospital Finder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+  <!-- ── Header ── -->
+  <header class="header">
+    <div class="header-brand">
+      <div class="header-icon">+</div>
+      <div>
+        <div class="header-title">MediRoute</div>
+        <div class="header-sub">Emergency Hospital Finder · Divide &amp; Conquer</div>
+      </div>
+    </div>
+    <div class="mode-switcher">
+      <button id="btn-hospital" class="mode-btn active hospital" onclick="setMode('hospital')">+ Hospital</button>
+      <button id="btn-patient"  class="mode-btn"                 onclick="setMode('patient')">+ Patient</button>
+    </div>
+  </header>
+
+  <!-- ── Layout ── -->
+  <div class="layout">
+
+    <!-- Left: map + algo trace -->
+    <div class="left-col">
+      <div class="map-wrap">
+        <canvas id="map"></canvas>
+        <div class="map-badge" id="map-badge">+ HOSPITAL · CLICK TO PLACE</div>
+        <div class="map-ver">MediRoute v1.0</div>
+      </div>
+
+      <div class="card algo-card">
+        <div class="card-header"><span class="accent-bar green"></span>Algorithm Trace</div>
+        <div class="steps" id="steps">
+          <div class="step" id="s-sort">
+            <span class="step-icon">○</span>
+            <div><div class="step-label">1. Sort by X coordinate</div><div class="step-detail" id="d-sort">O(n log n) preprocessing</div></div>
+          </div>
+          <div class="step" id="s-divide">
+            <span class="step-icon">○</span>
+            <div><div class="step-label">2. Divide into halves</div><div class="step-detail" id="d-divide">Divide &amp; conquer split</div></div>
+          </div>
+          <div class="step" id="s-conquer">
+            <span class="step-icon">○</span>
+            <div><div class="step-label">3. Recurse on each half</div><div class="step-detail" id="d-conquer">Find best in L and R</div></div>
+          </div>
+          <div class="step" id="s-strip">
+            <span class="step-icon">○</span>
+            <div><div class="step-label">4. Check boundary strip</div><div class="step-detail" id="d-strip">Cross-boundary candidates</div></div>
+          </div>
+          <div class="step" id="s-result">
+            <span class="step-icon">○</span>
+            <div><div class="step-label">5. Return closest hospital</div><div class="step-detail" id="d-result">O(n log n) complete</div></div>
+          </div>
+        </div>
+        <div class="complexity-box">
+          <span class="c-amber">Complexity:</span> O(n log n) time · O(n) space &nbsp;·&nbsp;
+          <span class="c-green">faster than O(n²) brute force</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: sidebar -->
+    <aside class="sidebar">
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab('dispatch',this)">Dispatch</button>
+        <button class="tab"        onclick="switchTab('hospitals',this)">Hospitals</button>
+        <button class="tab"        onclick="switchTab('log',this)">Log</button>
+        <button class="tab"        onclick="switchTab('stats',this)">Stats</button>
+      </div>
+
+      <!-- Dispatch -->
+      <div id="tab-dispatch" class="tab-panel active">
+        <div id="dispatch-empty" class="card info-card">
+          <div class="info-icon">🗺️</div>
+          <p>Switch to <span class="c-red">Patient</span> mode<br>and click the map to begin</p>
+        </div>
+        <div id="dispatch-result" class="hidden">
+          <div class="card result-card">
+            <div class="result-header">
+              <div class="result-check">✓</div>
+              <div>
+                <div class="result-label">Nearest Hospital</div>
+                <div class="result-name" id="result-name">—</div>
+                <div class="result-spec" id="result-spec">—</div>
+              </div>
+            </div>
+            <div class="result-stats">
+              <div class="stat-box"><div class="stat-label">📍 Distance</div><div class="stat-val" id="result-dist">—</div></div>
+              <div class="stat-box"><div class="stat-label">⏱ ETA</div><div class="stat-val" id="result-eta">—</div></div>
+            </div>
+          </div>
+          <button id="dispatch-btn" class="dispatch-btn" onclick="dispatchAmbulance()">🚑 Dispatch Ambulance</button>
+          <button id="clear-btn"    class="clear-btn hidden" onclick="clearEmergency()">New Emergency</button>
+        </div>
+      </div>
+
+      <!-- Hospitals -->
+      <div id="tab-hospitals" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header"><span class="accent-bar blue"></span>Hospitals <span id="h-count" class="badge">0</span></div>
+          <button class="add-btn" onclick="toggleAddForm()">+ Add Hospital</button>
+          <div id="add-form" class="add-form hidden">
+            <input  id="new-name"      class="inp" placeholder="Hospital name" />
+            <select id="new-specialty" class="inp">
+              <option>Trauma</option><option>Cardiology</option><option>Oncology</option>
+              <option>Neurology</option><option>Pediatrics</option><option>Orthopedics</option>
+              <option>General</option><option>Burns</option>
+            </select>
+            <div class="form-row">
+              <button class="btn-primary" onclick="addHospital()">Place on Map ↗</button>
+              <button class="btn-ghost"   onclick="toggleAddForm()">Cancel</button>
+            </div>
+          </div>
+          <div id="hospital-list" class="hospital-list"></div>
+        </div>
+      </div>
+
+      <!-- Log -->
+      <div id="tab-log" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header">
+            <span class="accent-bar amber"></span>Dispatch Log
+            <button class="icon-btn" onclick="clearHistory()" title="Clear">🗑</button>
+          </div>
+          <div id="log-list" class="log-list"><p class="empty-msg">No dispatches yet.</p></div>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div id="tab-stats" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header"><span class="accent-bar violet"></span>Stats</div>
+          <div class="stats-grid">
+            <div class="stat-card"><div class="stat-card-label">Dispatches</div><div class="stat-card-val" id="st-dispatches">0</div></div>
+            <div class="stat-card"><div class="stat-card-label">Hospitals</div> <div class="stat-card-val" id="st-hospitals">0</div></div>
+            <div class="stat-card"><div class="stat-card-label">Avg dist</div>  <div class="stat-card-val" id="st-avg">—</div></div>
+            <div class="stat-card"><div class="stat-card-label">Active</div>    <div class="stat-card-val" id="st-active">0</div></div>
+          </div>
+          <div id="freq-bars" class="freq-bars"></div>
+        </div>
+      </div>
+
+      <!-- Status bar -->
+      <div class="status-bar">
+        <div class="status-dot-wrap">
+          <div class="status-dot" id="status-dot"></div>
+          <span id="status-text">Standby</span>
+        </div>
+        <span id="status-count">0 hospitals</span>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Scripts: algorithm first, then map, then app -->
+  <script src="/js/algorithm.js"></script>
+  <script src="/js/map.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
