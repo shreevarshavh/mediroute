@@ -1,456 +1,392 @@
 // ── State ─────────────────────────────────────────────────────────────────────
-let state = {
+const S = {
   hospitals:    [],
   patient:      null,
   nearest:      null,
+  trace:        [],
   route:        null,
-  routing:      'idle',   // 'idle' | 'routing' | 'dispatched'
+  routing:      'idle',
   dispatches:   [],
-  mode:         'hospital',
-  algoTrace:    [],
   algoStep:     null,
   algoTimer:    null,
-  ambulancePos: null,
   ambulanceRaf: null,
-  pendingMeta:  null,     // { name, specialty } waiting for map click
 };
 
 const STEP_SEQ = ['sort','divide','conquer','strip','result'];
+const H_COLORS = ['#3b82f6','#10b981','#f59e0b','#8b5cf6','#ec4899','#06b6d4','#84cc16','#f97316','#ef4444','#6366f1'];
+
+const LAT_MIN = 12.840, LAT_MAX = 12.920;
+const LNG_MIN = 74.820, LNG_MAX = 74.900;
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
   mapInit();
-
-  // Attach map click
-  document.getElementById('map').addEventListener('click', onMapClick);
-
-  // Load hospitals from server
   await loadHospitals();
   await loadDispatches();
-
-  renderHospitalList();
+  renderHospitalTable();
+  renderLog();
   renderStats();
-  updateStatusBar();
+  setStatus('ready', 'System Ready');
 });
 
-// ── Mode switcher ──────────────────────────────────────────────────────────────
-function setMode(m) {
-  state.mode = m;
-  document.getElementById('btn-hospital').classList.toggle('active', m === 'hospital');
-  document.getElementById('btn-hospital').classList.toggle('hospital', m === 'hospital');
-  document.getElementById('btn-patient').classList.toggle('active',  m === 'patient');
-  document.getElementById('btn-patient').classList.toggle('patient',  m === 'patient');
-
-  const badge = document.getElementById('map-badge');
-  if (m === 'hospital') {
-    badge.textContent = '+ HOSPITAL · CLICK TO PLACE';
-    badge.style.background = 'rgba(52,211,153,.1)';
-    badge.style.color       = '#34d399';
-    badge.style.borderColor = 'rgba(52,211,153,.25)';
-  } else {
-    badge.textContent = '+ PATIENT · CLICK TO PLACE';
-    badge.style.background = 'rgba(248,113,113,.1)';
-    badge.style.color       = '#f87171';
-    badge.style.borderColor = 'rgba(248,113,113,.25)';
-  }
-  document.getElementById('map').style.cursor = m === 'patient' ? 'cell' : 'crosshair';
-}
-
-// ── Map click ─────────────────────────────────────────────────────────────────
-async function onMapClick(e) {
-  const { x, y } = mapGetClickCoords(e);
-
-  if (state.mode === 'hospital') {
-    const meta = state.pendingMeta || { name: `Hospital ${state.hospitals.length + 1}`, specialty: 'General' };
-    state.pendingMeta = null;
-
-    // Optimistic: add locally first so it shows on map immediately
-    const tmpId = `tmp-${Date.now()}`;
-    const tmpH  = { id: tmpId, name: meta.name, specialty: meta.specialty, x, y, beds: 100 };
-    state.hospitals.push(tmpH);
-    syncMapState();
-    renderHospitalList();
-    renderStats();
-
-    // Persist to server
-    try {
-      const saved = await apiFetch('/api/hospitals', 'POST', { name: meta.name, specialty: meta.specialty, x, y, beds: 100 });
-      // Replace tmp with real one
-      state.hospitals = state.hospitals.map(h => h.id === tmpId ? saved : h);
-    } catch (err) {
-      console.error('Save hospital failed', err);
-      state.hospitals = state.hospitals.filter(h => h.id !== tmpId);
-    }
-
-    syncMapState();
-    renderHospitalList();
-    renderStats();
-    updateStatusBar();
-
-    // Close add form if open
-    document.getElementById('add-form').classList.add('hidden');
-
-  } else if (state.mode === 'patient') {
-    state.patient  = { x, y };
-    state.nearest  = null;
-    state.route    = null;
-    state.routing  = 'idle';
-    stopAmbulance();
-
-    syncMapState();
-    showDispatchEmpty(false);
-
-    // Call server to find nearest
-    try {
-      const res = await apiFetch('/api/emergency/find', 'POST', { x, y });
-      state.nearest    = res.nearest;
-      state.algoTrace  = getAlgoTrace(state.hospitals, state.patient); // client-side trace for animation
-      syncMapState();
-      renderDispatchResult();
-      animateAlgoSteps();
-    } catch (err) {
-      console.error('Find nearest failed', err);
-    }
-    updateStatusBar();
-  }
-}
-
-// ── API helpers ───────────────────────────────────────────────────────────────
-async function apiFetch(url, method = 'GET', body = null) {
-  const opts = { method, headers: { 'Content-Type': 'application/json' } };
-  if (body) opts.body = JSON.stringify(body);
-  const res = await fetch(url, opts);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
-
+// ── Load ──────────────────────────────────────────────────────────────────────
 async function loadHospitals() {
   try {
-    state.hospitals = await apiFetch('/api/hospitals');
-    syncMapState();
-  } catch (e) { console.error('Load hospitals failed', e); }
+    S.hospitals = await api('/api/hospitals');
+    mapSet({ hospitals: S.hospitals });
+    const n = S.hospitals.length;
+    document.getElementById('h-count').textContent = n;
+    document.getElementById('h-count2').textContent = n;
+    document.getElementById('h-table-count').textContent = `${n} facilities`;
+    document.getElementById('st-hospitals').textContent = n;
+  } catch(e) { console.error('Failed to load hospitals', e); }
 }
 
 async function loadDispatches() {
+  try { S.dispatches = await api('/api/dispatches'); } catch(e) {}
+}
+
+// ── Map click ─────────────────────────────────────────────────────────────────
+function onCanvasClick(e) {
+  if (S.routing === 'dispatched') return;
+  const coords = mapGetCoords(e);
+  placePatient(coords.x, coords.y);
+}
+
+async function placePatient(x, y) {
+  S.patient  = { x, y };
+  S.nearest  = null;
+  S.route    = null;
+  S.routing  = 'idle';
+  S.trace    = [];
+  S.algoStep = null;
+  stopAmbulance();
+  clearTimeout(S.algoTimer);
+  resetAlgoSteps();
+
+  mapSet({ patient: S.patient, nearest: null, route: null,
+           ambulancePos: null, divideX: null, stripDelta: null,
+           highlightIds: [], showAllLines: false });
+
+  showPanel('searching');
+  setStatus('active', 'Processing Emergency');
+  updateHint('Running Divide and Conquer algorithm...');
+
   try {
-    state.dispatches = await apiFetch('/api/dispatches');
-    renderLog();
-  } catch (e) { console.error('Load dispatches failed', e); }
+    const res = await api('/api/emergency/find', 'POST', { x, y });
+    S.nearest = res.nearest;
+    S.trace   = res.trace;
+
+    // Compute distances to all hospitals for dim lines
+    const patLat = LAT_MIN + (1-y)*(LAT_MAX-LAT_MIN);
+    const patLng = LNG_MIN + x*(LNG_MAX-LNG_MIN);
+    const allDistances = S.hospitals.map(h => ({
+      id: h.id,
+      distKm: haversine(patLat, patLng, h.lat, h.lng).toFixed(2),
+    }));
+    mapSet({ nearest: S.nearest, allDistances, showAllLines: true });
+
+    showPanel('result');
+    fillResult();
+    setStatus('active', 'Emergency Active — Nearest Hospital Found');
+    updateHint('Nearest hospital identified. Review and dispatch.');
+    animateSteps();
+    renderHospitalTable();
+    renderStats();
+  } catch(err) {
+    console.error(err);
+    showPanel('error');
+    setStatus('ready', 'System Ready');
+    updateHint('Click any point on the map to place a patient');
+  }
 }
 
 // ── Dispatch ──────────────────────────────────────────────────────────────────
 async function dispatchAmbulance() {
-  if (!state.nearest || !state.patient || state.routing !== 'idle') return;
-  state.routing = 'routing';
-  renderDispatchResult();
+  if (!S.nearest || !S.patient || S.routing !== 'idle') return;
+  S.routing = 'routing';
+  setDispatchBtn('routing');
+  setStatus('routing', 'Calculating Route...');
 
   try {
-    const [routeRes, dispatchRes] = await Promise.all([
-      apiFetch('/api/emergency/route',    'POST', { fromId: state.nearest.hospital.id, to: state.patient }),
-      apiFetch('/api/emergency/dispatch', 'POST', { hospitalId: state.nearest.hospital.id, patient: state.patient }),
+    const [routeRes, dispRes] = await Promise.all([
+      api('/api/emergency/route',    'POST', { hospitalId: S.nearest.hospital.id, patient: S.patient }),
+      api('/api/emergency/dispatch', 'POST', { hospitalId: S.nearest.hospital.id, patient: S.patient }),
     ]);
 
-    state.route    = routeRes.route;
-    state.routing  = 'dispatched';
-    state.dispatches.unshift(dispatchRes);
+    S.route   = routeRes.route;
+    S.routing = 'dispatched';
+    S.dispatches.unshift(dispRes);
 
-    syncMapState();
-    renderDispatchResult();
+    mapSet({ route: S.route });
+    setDispatchBtn('dispatched');
+    showCallInfo();
+    setStatus('enroute', 'Ambulance En Route');
+    updateHint('Ambulance dispatched and en route.');
     renderLog();
     renderStats();
-    updateStatusBar();
-    startAmbulance(routeRes.route);
-  } catch (e) {
-    console.error('Dispatch failed', e);
-    state.routing = 'idle';
-    renderDispatchResult();
+    animateAmbulance(routeRes.route);
+  } catch(e) {
+    console.error(e);
+    S.routing = 'idle';
+    setDispatchBtn('idle');
+    setStatus('active', 'Dispatch Failed — Retry');
   }
 }
 
-function startAmbulance(route) {
+function animateAmbulance(route) {
   if (!route || route.length < 2) return;
   let progress = 0;
-  const animate = () => {
-    progress = Math.min(progress + 0.004, 1);
+  const go = () => {
+    progress = Math.min(progress + 0.003, 1);
     const segs = route.length - 1;
     const seg  = Math.min(Math.floor(progress * segs), segs - 1);
-    const st   = progress * segs - seg;
-    const a = route[seg], b = route[seg + 1];
-    state.ambulancePos = { x: a.x + (b.x - a.x) * st, y: a.y + (b.y - a.y) * st };
-    mapSetState({ ambulancePos: state.ambulancePos });
-    if (progress < 1) state.ambulanceRaf = requestAnimationFrame(animate);
-    else state.ambulancePos = null;
+    const t    = progress * segs - seg;
+    const a    = route[seg], b = route[seg+1];
+    mapSet({ ambulancePos: { x: a.x+(b.x-a.x)*t, y: a.y+(b.y-a.y)*t } });
+    if (progress < 1) S.ambulanceRaf = requestAnimationFrame(go);
+    else mapSet({ ambulancePos: null });
   };
-  state.ambulanceRaf = requestAnimationFrame(animate);
+  S.ambulanceRaf = requestAnimationFrame(go);
 }
 
 function stopAmbulance() {
-  if (state.ambulanceRaf) cancelAnimationFrame(state.ambulanceRaf);
-  state.ambulancePos = null;
-  mapSetState({ ambulancePos: null });
+  if (S.ambulanceRaf) cancelAnimationFrame(S.ambulanceRaf);
+  mapSet({ ambulancePos: null });
 }
 
-function clearEmergency() {
-  state.patient      = null;
-  state.nearest      = null;
-  state.route        = null;
-  state.routing      = 'idle';
-  state.algoTrace    = [];
-  state.algoStep     = null;
-  stopAmbulance();
-  clearTimeout(state.algoTimer);
-  syncMapState();
+// ── New emergency ─────────────────────────────────────────────────────────────
+function newEmergency() {
+  S.patient  = null; S.nearest = null; S.route = null;
+  S.routing  = 'idle'; S.trace = []; S.algoStep = null;
+  stopAmbulance(); clearTimeout(S.algoTimer);
   resetAlgoSteps();
-  showDispatchEmpty(true);
-  updateStatusBar();
-}
-
-// ── Hospital management ────────────────────────────────────────────────────────
-function toggleAddForm() {
-  const form = document.getElementById('add-form');
-  form.classList.toggle('hidden');
-  if (!form.classList.contains('hidden')) {
-    document.getElementById('new-name').focus();
-  }
-}
-
-function addHospital() {
-  const name      = document.getElementById('new-name').value.trim();
-  const specialty = document.getElementById('new-specialty').value;
-  if (!name) { document.getElementById('new-name').focus(); return; }
-  state.pendingMeta = { name, specialty };
-  document.getElementById('new-name').value = '';
-  setMode('hospital');
-  // Close form — click on map will place
-  document.getElementById('add-form').classList.add('hidden');
-  // Give user a hint
-  document.getElementById('map-badge').textContent = `📍 Click map to place "${name}"`;
-}
-
-async function deleteHospital(id) {
-  state.hospitals = state.hospitals.filter(h => h.id !== id);
-  if (state.nearest?.hospital?.id === id) state.nearest = null;
-  syncMapState();
-  renderHospitalList();
-  renderDispatchResult();
+  mapSet({ patient:null, nearest:null, route:null, ambulancePos:null,
+           divideX:null, stripDelta:null, highlightIds:[], showAllLines:false });
+  showPanel('empty');
+  setStatus('ready', 'System Ready');
+  updateHint('Click any point on the map to place a patient');
+  renderHospitalTable();
   renderStats();
-  updateStatusBar();
-  try { await apiFetch(`/api/hospitals/${id}`, 'DELETE'); } catch (e) { console.error(e); }
 }
 
-// ── History log ────────────────────────────────────────────────────────────────
-async function clearHistory() {
-  state.dispatches = [];
-  renderLog();
-  renderStats();
-  try { await apiFetch('/api/dispatches', 'DELETE'); } catch (e) { console.error(e); }
-}
-
-// ── Tab switcher ───────────────────────────────────────────────────────────────
-function switchTab(name, el) {
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
-  el.classList.add('active');
-  document.getElementById(`tab-${name}`).classList.remove('hidden');
-}
-
-// ── Algo step animation ────────────────────────────────────────────────────────
-function animateAlgoSteps() {
+// ── Algorithm step animation ──────────────────────────────────────────────────
+function animateSteps() {
   resetAlgoSteps();
   let i = 0;
   const tick = () => {
     if (i > 0) markStep(STEP_SEQ[i-1], 'done');
     if (i < STEP_SEQ.length) {
-      const stepId = STEP_SEQ[i];
-      markStep(stepId, 'active');
-      state.algoStep = stepId;
-
-      // update trace detail text
-      const traceStep = state.algoTrace.find(s => s.id === stepId);
-      if (traceStep) {
-        const el = document.getElementById(`d-${stepId}`);
-        if (el) el.textContent = traceStep.detail;
+      const id = STEP_SEQ[i];
+      markStep(id, 'active');
+      S.algoStep = id;
+      const ts = S.trace.find(s => s.id === id);
+      if (ts) {
+        const el = document.getElementById(`detail-${id}`);
+        if (el) el.textContent = ts.detail;
+        mapSet({
+          algoStep:     id,
+          divideX:      ts.divideX   ?? null,
+          stripDelta:   ts.stripDelta ?? null,
+          highlightIds: ts.highlightIds ?? [],
+        });
       }
-
-      // update map overlays
-      const ts = state.algoTrace.find(s => s.id === stepId);
-      mapSetState({
-        algoStep:     stepId,
-        divideX:      ts?.divideX   ?? null,
-        stripDelta:   ts?.stripDelta ?? null,
-        highlightIds: ts?.highlightIds ?? [],
-      });
-
       i++;
-      state.algoTimer = setTimeout(tick, 700);
+      S.algoTimer = setTimeout(tick, 800);
     }
   };
   tick();
 }
 
-function markStep(id, cls) {
-  const el = document.getElementById(`s-${id}`);
+function markStep(id, state) {
+  const el    = document.getElementById(`step-${id}`);
+  const iconEl= document.getElementById(`icon-${id}`);
   if (!el) return;
-  el.classList.remove('active','done');
-  if (cls) el.classList.add(cls);
-  const icon = el.querySelector('.step-icon');
-  if (icon) {
-    icon.textContent = cls === 'done' ? '✓' : cls === 'active' ? '►' : '○';
+
+  el.classList.remove('active', 'done');
+  if (state) el.classList.add(state);
+
+  if (!iconEl) return;
+  if (state === 'done') {
+    iconEl.innerHTML = `<svg class="status-icon done" viewBox="0 0 14 14" fill="none">
+      <circle cx="7" cy="7" r="6" fill="rgba(16,185,129,0.15)" stroke="#10b981" stroke-width="1.2"/>
+      <path d="M4.5 7l2 2 3-3" stroke="#10b981" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+  } else if (state === 'active') {
+    iconEl.innerHTML = `<svg class="status-icon active" viewBox="0 0 14 14" fill="none">
+      <circle cx="7" cy="7" r="6" fill="rgba(59,130,246,0.15)" stroke="#3b82f6" stroke-width="1.2"/>
+      <circle cx="7" cy="7" r="2" fill="#3b82f6"/>
+    </svg>`;
+  } else {
+    iconEl.innerHTML = `<svg class="status-icon pending" viewBox="0 0 14 14" fill="none">
+      <circle cx="7" cy="7" r="6" stroke="rgba(75,94,122,0.5)" stroke-width="1.2"/>
+    </svg>`;
   }
 }
 
 function resetAlgoSteps() {
-  clearTimeout(state.algoTimer);
+  clearTimeout(S.algoTimer);
   STEP_SEQ.forEach(id => markStep(id, ''));
-  mapSetState({ algoStep: null, divideX: null, stripDelta: null, highlightIds: [] });
+  mapSet({ divideX:null, stripDelta:null, highlightIds:[], algoStep:null });
 }
 
-// ── Sync map state ─────────────────────────────────────────────────────────────
-function syncMapState() {
-  mapSetState({
-    hospitals:    state.hospitals,
-    patient:      state.patient,
-    nearest:      state.nearest,
-    route:        state.route,
-    ambulancePos: state.ambulancePos,
+// ── UI helpers ────────────────────────────────────────────────────────────────
+function showPanel(name) {
+  ['empty','searching','result','error'].forEach(id => {
+    const el = document.getElementById(`panel-${id}`);
+    if (el) el.classList.toggle('hidden', id !== name);
   });
 }
 
-// ── Render: dispatch panel ─────────────────────────────────────────────────────
-function showDispatchEmpty(show) {
-  document.getElementById('dispatch-empty').classList.toggle('hidden', !show);
-  document.getElementById('dispatch-result').classList.toggle('hidden', show);
+function fillResult() {
+  if (!S.nearest) return;
+  const h   = S.nearest.hospital;
+  const d   = S.nearest.distanceKm || (S.nearest.distance*100).toFixed(2);
+  const eta = S.nearest.etaMin     || Math.ceil(d/40*60);
+  document.getElementById('res-name').textContent     = h.name;
+  document.getElementById('res-specialty').textContent = h.specialty;
+  document.getElementById('res-beds').textContent      = `${h.beds} beds`;
+  document.getElementById('res-dist').textContent      = d;
+  document.getElementById('res-eta').textContent       = eta;
+  document.getElementById('res-phone').textContent     = h.phone;
+  document.getElementById('res-phone').href            = `tel:${h.phone}`;
+  setDispatchBtn('idle');
+  document.getElementById('call-info').classList.add('hidden');
 }
 
-function renderDispatchResult() {
-  if (!state.patient) { showDispatchEmpty(true); return; }
-  showDispatchEmpty(false);
-
-  const { nearest, routing } = state;
-  if (!nearest) return;
-
-  document.getElementById('result-name').textContent = nearest.hospital.name;
-  document.getElementById('result-spec').textContent  = `${nearest.hospital.specialty} · ${nearest.hospital.beds} beds`;
-  document.getElementById('result-dist').textContent  = `${(nearest.distance * 100).toFixed(2)} km`;
-  document.getElementById('result-eta').textContent   = `${Math.ceil(nearest.distance * 100 / 60 * 60)} min`;
-
-  const dispBtn  = document.getElementById('dispatch-btn');
-  const clearBtn = document.getElementById('clear-btn');
-
-  if (routing === 'idle') {
-    dispBtn.textContent  = '🚑 Dispatch Ambulance';
-    dispBtn.disabled     = false;
-    dispBtn.classList.remove('hidden');
-    clearBtn.classList.add('hidden');
-  } else if (routing === 'routing') {
-    dispBtn.textContent = '⏳ Computing route…';
-    dispBtn.disabled    = true;
-  } else if (routing === 'dispatched') {
-    dispBtn.textContent  = '🚑 Ambulance En Route';
-    dispBtn.disabled     = true;
-    clearBtn.classList.remove('hidden');
+function setDispatchBtn(state) {
+  const btn = document.getElementById('dispatch-btn');
+  if (!btn) return;
+  btn.classList.remove('dispatched');
+  if (state === 'idle') {
+    btn.innerHTML = `<svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+      <path d="M1 10V6.5l2.5-3.5H11l2 2.8V10H1z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+      <circle cx="4" cy="10.5" r="1.5" stroke="currentColor" stroke-width="1.2"/>
+      <circle cx="11" cy="10.5" r="1.5" stroke="currentColor" stroke-width="1.2"/>
+    </svg> Dispatch Ambulance`;
+    btn.disabled = false;
+  } else if (state === 'routing') {
+    btn.innerHTML = 'Calculating Route...';
+    btn.disabled  = true;
+  } else if (state === 'dispatched') {
+    btn.innerHTML = 'Ambulance Dispatched';
+    btn.disabled  = true;
+    btn.classList.add('dispatched');
   }
 }
 
-// ── Render: hospital list ──────────────────────────────────────────────────────
-const H_COLORS = ['#34d399','#38bdf8','#fbbf24','#a78bfa','#f472b6','#fb923c','#4ade80','#e879f9'];
+function showCallInfo() {
+  const h = S.nearest.hospital;
+  document.getElementById('call-name').textContent  = h.name;
+  document.getElementById('call-phone').textContent = h.phone;
+  document.getElementById('call-phone').href        = `tel:${h.phone}`;
+  document.getElementById('call-info').classList.remove('hidden');
+}
 
-function renderHospitalList() {
-  const list = document.getElementById('hospital-list');
-  document.getElementById('h-count').textContent = state.hospitals.length;
+function setStatus(state, text) {
+  const dot  = document.getElementById('sys-status').querySelector('.sys-dot');
+  const span = document.getElementById('status-text');
+  if (dot)  dot.className  = `sys-dot ${state}`;
+  if (span) span.textContent = text;
+}
 
-  if (!state.hospitals.length) {
-    list.innerHTML = '<p style="font-size:11px;color:#475569;font-family:Space Mono;text-align:center;padding:16px 0">No hospitals yet.</p>';
-    return;
-  }
+function updateHint(text) {
+  const el = document.getElementById('map-hint');
+  if (el) el.textContent = text;
+}
 
-  list.innerHTML = state.hospitals.map((h, i) => {
-    const color     = H_COLORS[i % H_COLORS.length];
-    const isNearest = state.nearest?.hospital?.id === h.id;
-    return `
-      <div class="h-row ${isNearest ? 'nearest' : ''}">
-        <div class="h-dot" style="background:${color}"></div>
-        <div style="flex:1;min-width:0">
-          <div class="h-name">${h.name}${isNearest ? ' ★' : ''}</div>
-          <div class="h-info">(${(h.x*100).toFixed(0)}, ${(h.y*100).toFixed(0)}) · ${h.specialty}</div>
-        </div>
-        <button class="h-del" onclick="deleteHospital('${h.id}')" title="Remove">✕</button>
-      </div>`;
+// ── Hospital table ────────────────────────────────────────────────────────────
+function renderHospitalTable() {
+  const tbody = document.getElementById('hospital-tbody');
+  if (!tbody) return;
+  tbody.innerHTML = S.hospitals.map((h, i) => {
+    const color = H_COLORS[i % H_COLORS.length];
+    const isN   = S.nearest?.hospital?.id === h.id;
+    return `<tr class="${isN ? 'nearest-row' : ''}">
+      <td><span class="h-swatch" style="background:${color}"></span></td>
+      <td class="h-fname">${h.name}</td>
+      <td>${h.specialty}</td>
+      <td>${h.beds}</td>
+      <td class="h-coord">${h.lat.toFixed(4)}, ${h.lng.toFixed(4)}</td>
+      <td><a class="h-phone" href="tel:${h.phone}">${h.phone}</a></td>
+    </tr>`;
   }).join('');
 }
 
-// ── Render: log ────────────────────────────────────────────────────────────────
+// ── Log ───────────────────────────────────────────────────────────────────────
 function renderLog() {
-  const list = document.getElementById('log-list');
-  if (!state.dispatches.length) {
-    list.innerHTML = '<p class="empty-msg">No dispatches yet.</p>';
+  const el = document.getElementById('log-list');
+  if (!el) return;
+  if (!S.dispatches.length) {
+    el.innerHTML = '<div class="empty-state">No dispatches recorded this session.</div>';
     return;
   }
-  list.innerHTML = state.dispatches.map(d => {
-    const time = new Date(d.timestamp).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
-    return `
-      <div class="log-row">
-        <div class="log-icon">🚑</div>
-        <div>
-          <div class="log-name">${d.hospitalName}</div>
-          <div class="log-meta">${d.distance_km} km · ${d.eta_min} min</div>
-        </div>
-        <div class="log-time">${time}</div>
-      </div>`;
+  el.innerHTML = S.dispatches.map((d, i) => {
+    const t = new Date(d.timestamp).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+    return `<div class="log-entry">
+      <div class="log-index">${String(S.dispatches.length - i).padStart(2,'0')}</div>
+      <div class="log-content">
+        <div class="log-name">${d.hospitalName}</div>
+        <div class="log-meta">${d.distanceKm} km &middot; ETA ${d.etaMin} min</div>
+      </div>
+      <div class="log-time">${t}</div>
+    </div>`;
   }).join('');
 }
 
-// ── Render: stats ──────────────────────────────────────────────────────────────
+async function clearHistory() {
+  S.dispatches = [];
+  renderLog(); renderStats();
+  try { await api('/api/dispatches','DELETE'); } catch(e) {}
+}
+
+// ── Stats ─────────────────────────────────────────────────────────────────────
 function renderStats() {
-  document.getElementById('st-dispatches').textContent = state.dispatches.length;
-  document.getElementById('st-hospitals').textContent  = state.hospitals.length;
-  document.getElementById('st-active').textContent     = state.patient ? '1' : '0';
+  document.getElementById('st-total').textContent  = S.dispatches.length;
+  document.getElementById('st-active').textContent = S.patient ? '1' : '0';
+  const total = S.dispatches.length;
+  const avg   = total
+    ? (S.dispatches.reduce((s,d)=>s+parseFloat(d.distanceKm),0)/total).toFixed(2)+' km'
+    : '—';
+  document.getElementById('st-avg').textContent = avg;
 
-  const total = state.dispatches.length;
-  if (total) {
-    const sum = state.dispatches.reduce((s, d) => s + parseFloat(d.distance_km), 0);
-    document.getElementById('st-avg').textContent = `${(sum/total).toFixed(1)} km`;
-  } else {
-    document.getElementById('st-avg').textContent = '—';
-  }
-
-  // frequency bars
   const freq = {};
-  state.dispatches.forEach(d => freq[d.hospitalName] = (freq[d.hospitalName]||0) + 1);
+  S.dispatches.forEach(d => freq[d.hospitalName] = (freq[d.hospitalName]||0)+1);
   const sorted = Object.entries(freq).sort((a,b)=>b[1]-a[1]);
   const max    = sorted[0]?.[1] || 1;
-
-  const bars = document.getElementById('freq-bars');
-  if (!sorted.length) { bars.innerHTML = '<p class="empty-msg" style="text-align:center">Stats appear after dispatches.</p>'; return; }
-
-  bars.innerHTML = sorted.map(([name, count], i) => {
-    const pct   = Math.round(count/max*100);
-    const color = H_COLORS[i % H_COLORS.length];
-    return `
-      <div class="freq-row">
-        <div class="freq-name" title="${name}">${name}</div>
-        <div class="freq-track"><div class="freq-fill" style="width:${pct}%;background:${color}"></div></div>
-        <div class="freq-count">${count}x</div>
-      </div>`;
-  }).join('');
+  const bars   = document.getElementById('freq-bars');
+  if (!bars) return;
+  bars.innerHTML = sorted.length
+    ? sorted.map(([name,cnt],i)=>`
+        <div class="freq-row">
+          <div class="freq-name" title="${name}">${name.split(' ')[0]}</div>
+          <div class="freq-track">
+            <div class="freq-fill" style="width:${Math.round(cnt/max*100)}%;background:${H_COLORS[i%H_COLORS.length]}"></div>
+          </div>
+          <span class="freq-count">${cnt}</span>
+        </div>`).join('')
+    : '<div class="empty-state">No data for this session.</div>';
 }
 
-// ── Status bar ─────────────────────────────────────────────────────────────────
-function updateStatusBar() {
-  const dot  = document.getElementById('status-dot');
-  const text = document.getElementById('status-text');
-  const cnt  = document.getElementById('status-count');
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+function switchTab(name, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tpanel').forEach(p => p.classList.add('hidden'));
+  el.classList.add('active');
+  const panel = document.getElementById(`tab-${name}`);
+  if (panel) { panel.classList.remove('hidden'); panel.classList.add('active'); }
+  if (name === 'hospitals') renderHospitalTable();
+  if (name === 'log')       renderLog();
+  if (name === 'stats')     renderStats();
+}
 
-  cnt.textContent = `${state.hospitals.length} hospital${state.hospitals.length !== 1 ? 's' : ''}`;
-
-  if (state.routing === 'dispatched') {
-    dot.className  = 'status-dot enroute';
-    text.textContent = '🚑 En route';
-  } else if (state.patient) {
-    dot.className  = 'status-dot active';
-    text.textContent = 'Emergency active';
-  } else {
-    dot.className  = 'status-dot';
-    text.textContent = 'Standby';
-  }
+// ── Fetch util ────────────────────────────────────────────────────────────────
+async function api(url, method='GET', body=null) {
+  const res = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
 }

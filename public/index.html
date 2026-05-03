@@ -1,167 +1,1260 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MediRoute — Emergency Hospital Finder</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css" />
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>MediRoute — Mangalore Emergency Response System</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+/* ─── Reset & tokens ─────────────────────────────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --c-bg:        #e6edf8;
+  --c-surface:   #fafbfd;
+  --c-raised:    #cfd5e0;
+  --c-overlay:   #d4d9e1;
+  --c-muted:     #d1d5de;
+  --c-hover:     #ebeef2;
+
+  --c-border-0:  rgba(120, 115, 115, 0.04);
+  --c-border-1:  rgba(255,255,255,0.07);
+  --c-border-2:  rgba(255,255,255,0.12);
+
+  --c-blue:      #0d5ee0;
+  --c-blue-dim:  rgba(59,130,246,0.10);
+  --c-blue-hi:   rgba(45, 112, 219, 0.18);
+  --c-blue-t:    #93c5fd;
+
+  --c-teal:      #011b18;
+  --c-teal-dim:  rgba(20,184,166,0.10);
+  --c-teal-t:    #011f1a;
+
+  --c-green:     #011809;
+  --c-green-dim: rgba(1, 15, 6, 0.1);
+  --c-green-hi:  rgba(34,197,94,0.16);
+  --c-green-t:   #000100;
+
+  --c-amber:     #f5610b97;
+  --c-amber-dim: rgba(7, 7, 7, 0.1);
+  --c-amber-hi:  rgba(245,158,11,0.18);
+  --c-amber-t:   #0d0d0c;
+
+  --c-red:       #ef4444;
+  --c-red-dim:   rgba(239,68,68,0.10);
+  --c-red-t:     #fca5a5;
+
+  --c-violet:    #8b5cf6;
+  --c-violet-dim:rgba(139,92,246,0.12);
+
+  --c-txt-1:     #020a15;
+  --c-txt-2:     #031224;
+  --c-txt-3:     #01060c;
+  --c-txt-4:     #01070f;
+
+  --f-body:  'Outfit','Segoe UI',sans-serif;
+  --f-mono:  'JetBrains Mono','Fira Code',monospace;
+
+  --r-sm: 5px; --r-md: 9px; --r-lg: 13px;
+}
+
+html,body{
+  height:100%; overflow:hidden;
+  background:var(--c-bg); color:var(--c-txt-1);
+  font-family:var(--f-body); font-size:13px;
+  -webkit-font-smoothing:antialiased;
+}
+a{ color:inherit; text-decoration:none }
+button{ font-family:inherit; cursor:pointer; border:none; background:none }
+::-webkit-scrollbar{ width:3px }
+::-webkit-scrollbar-thumb{ background:var(--c-border-2); border-radius:3px }
+
+/* ─── App shell ──────────────────────────────────────────────────────────── */
+.app{ display:grid; grid-template-rows:52px 1fr; height:100vh }
+
+/* ─── Top bar ────────────────────────────────────────────────────────────── */
+.topbar{
+  display:flex; align-items:center; justify-content:space-between;
+  padding:0 22px;
+  background:var(--c-surface);
+  border-bottom:1px solid var(--c-border-1);
+  z-index:20;
+}
+.tb-left{ display:flex; align-items:center; gap:14px }
+.tb-logo{
+  width:32px; height:32px; border-radius:8px;
+  background:linear-gradient(135deg,#072fa5,#3b82f6);
+  box-shadow:0 0 18px rgba(59,130,246,0.40);
+  display:flex; align-items:center; justify-content:center; flex-shrink:0;
+}
+.tb-logo svg{ display:block }
+.tb-wordmark{ font-weight:700; font-size:15px; letter-spacing:0.06em; color:var(--c-txt-1) }
+.tb-pipe{ width:1px; height:18px; background:var(--c-border-2) }
+.tb-subtitle{ font-size:12px; color:var(--c-txt-3); letter-spacing:0.01em }
+.tb-right{ display:flex; align-items:center; gap:14px }
+.tb-status{
+  display:flex; align-items:center; gap:7px;
+  font-family:var(--f-mono); font-size:10px; color:var(--c-txt-3);
+}
+.status-dot{
+  width:7px; height:7px; border-radius:50%; background:var(--c-txt-4);
+  flex-shrink:0; transition:background .3s, box-shadow .3s;
+}
+.status-dot.ready  { background:var(--c-green);
+                     box-shadow:0 0 8px rgba(7, 211, 82, 0.5) }
+.status-dot.active { background:var(--c-red);
+                     box-shadow:0 0 8px rgba(239,68,68,.5);
+                     animation:pulse 1.1s ease infinite }
+.status-dot.routing{ background:var(--c-amber);
+                     box-shadow:0 0 8px rgba(245,158,11,.5);
+                     animation:pulse .7s ease infinite }
+.status-dot.enroute{ background:var(--c-amber);
+                     box-shadow:0 0 8px rgba(245,158,11,.5);
+                     animation:pulse .5s ease infinite }
+@keyframes pulse{ 0%,100%{opacity:1} 50%{opacity:.2} }
+.tb-coord{
+  font-family:var(--f-mono); font-size:9px; color:var(--c-txt-4);
+  padding:4px 10px; background:var(--c-muted);
+  border:1px solid var(--c-border-0); border-radius:var(--r-sm);
+  letter-spacing:0.02em;
+}
+
+/* ─── Main grid ──────────────────────────────────────────────────────────── */
+.main{ display:grid; grid-template-columns:1fr 308px; overflow:hidden; min-height:0 }
+
+/* ─── Left column ────────────────────────────────────────────────────────── */
+.lcol{
+  display:grid; grid-template-rows:1fr auto;
+  overflow:hidden; min-height:0;
+  border-right:1px solid var(--c-border-0);
+}
+
+/* ─── Map ────────────────────────────────────────────────────────────────── */
+.map-shell{
+  position:relative; overflow:hidden;
+  background:#1e2128; min-height:0;
+}
+map{ display:block; width:100%; height:100%; cursor:crosshair }
+
+.hud-tl{
+  position:absolute; top:14px; left:14px;
+  display:flex; flex-direction:column; gap:5px; pointer-events:none;
+}
+.hud-region{
+  font-family:var(--f-mono);
+   font-size:9px;
+    font-weight:500;
+  letter-spacing:0.12em;
+ color:var(--c-teal-t);
+  background:rgba(245, 245, 246, 0.88); 
+  border:1px solid rgba(20,184,166,0.22);
+  padding:3px 9px; border-radius:var(--r-sm); width:fit-content;
+  backdrop-filter:blur(6px);
+}
+.hud-hint{
+  font-family:var(--f-mono); font-size:9px; color:var(--c-txt-3);
+  background:rgba(247, 248, 249, 0.82); border:1px solid var(--c-border-0);
+  padding:3px 9px; border-radius:var(--r-sm); width:fit-content;
+  backdrop-filter:blur(6px); transition:color .2s;
+}
+.hud-tr{
+  position:absolute; top:14px; right:14px; pointer-events:none;
+}
+.hud-count{
+  font-family:var(--f-mono); font-size:10px; color:var(--c-txt-2);
+  background:rgba(122, 126, 137, 0.82); border:1px solid var(--c-border-0);
+  padding:4px 10px; border-radius:var(--r-sm); backdrop-filter:blur(6px);
+}
+.hud-bl{
+  position:absolute; bottom:14px; left:14px;
+  display:flex; align-items:center; gap:7px; pointer-events:none;
+}
+.scale-bar{
+  width:54px; height:2px; background:var(--c-txt-4);
+  border-radius:1px; position:relative;
+}
+.scale-bar::before,.scale-bar::after{
+  content:''; position:absolute; top:-3px;
+  width:1.5px; height:8px; background:var(--c-txt-4);
+}
+.scale-bar::before{left:0} .scale-bar::after{right:0}
+.scale-label{ font-family:var(--f-mono); font-size:9px; color:var(--c-txt-4) }
+
+/* ─── Algorithm panel ────────────────────────────────────────────────────── */
+.algo-panel{
+  background:var(--c-surface); border-top:1px solid var(--c-border-0);
+  padding:15px 20px; flex-shrink:0;
+}
+.algo-header{
+  display:flex; align-items:center; justify-content:space-between;
+  margin-bottom:13px;
+}
+.algo-titles{}
+.algo-eyebrow{
+  font-family:var(--f-mono); font-size:9px; letter-spacing:0.12em;
+  color:var(--c-txt-4); margin-bottom:3px;
+}
+.algo-name{
+  font-weight:600; font-size:13px; color:var(--c-txt-1);
+}
+.algo-pills{ display:flex; gap:5px }
+.pill{
+  font-family:var(--f-mono); font-size:9px;
+  padding:3px 8px; border-radius:var(--r-sm);
+  background:var(--c-violet-dim); border:1px solid rgba(139,92,246,0.2);
+  color:rgba(63, 6, 233, 0.85);
+}
+
+.steps{ display:flex; flex-direction:column }
+.step{
+  display:grid; grid-template-columns:26px 3px 1fr 16px;
+  gap:10px; align-items:center;
+  padding:9px 0; border-bottom:1px solid var(--c-border-0);
+  transition:background .2s;
+}
+.step:last-child{ border-bottom:none }
+
+.step-n{
+  font-family:var(--f-mono); font-size:10px; font-weight:500;
+  color:var(--c-txt-4); transition:color .3s;
+}
+.step-track{
+  width:3px; height:34px; border-radius:2px;
+  background:var(--c-border-0); position:relative; overflow:hidden;
+}
+.step-fill{
+  position:absolute; bottom:100%; left:0; right:0; top:0;
+  border-radius:2px; transition:bottom .45s cubic-bezier(.4,0,.2,1);
+}
+.step-body{ min-width:0 }
+.step-title{
+  font-size:11px; font-weight:500; color:var(--c-txt-3);
+  line-height:1.35; transition:color .3s;
+}
+.step-desc{
+  font-family:var(--f-mono); font-size:9px; color:var(--c-txt-4);
+  margin-top:2px; transition:color .3s;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.step-icon{ width:16px; height:16px; display:flex; align-items:center; justify-content:center }
+
+/* step active */
+.step.active .step-n       { color:var(--c-blue-t) }
+.step.active .step-title   { color:var(--c-txt-1) }
+.step.active .step-desc    { color:var(--c-txt-2) }
+.step.active .step-track   { background:var(--c-black) }
+.step.active .step-fill    { bottom:0; background:var(--c-blue) }
+
+/* step done */
+.step.done .step-n         { color:var(--c-green-t) }
+.step.done .step-title     { color:var(--c-green-t) }
+.step.done .step-desc      { color:rgba(1, 24, 8, 0.45) }
+.step.done .step-track     { background:var(--c-green-dim) }
+.step.done .step-fill      { bottom:0; background:var(--c-green) }
+
+/* ─── Right sidebar ──────────────────────────────────────────────────────── */
+.rcol{ display:flex; flex-direction:column; overflow:hidden; background:var(--c-surface) }
+
+/* tabs */
+.tabs{
+  display:flex; gap:4px; padding:8px;
+  border-bottom:1px solid var(--c-border-0);
+  background:var(--c-raised); flex-shrink:0;
+}
+.tab{
+  flex:1; padding:7px 4px; font-size:11px; font-weight:500;
+  border-radius:6px; border:1px solid transparent;
+  color:var(--c-txt-4); transition:all .15s;
+}
+.tab:hover:not(.active){ color:var(--c-txt-2); background:var(--c-hover) }
+.tab.active{
+  background:var(--c-overlay); color:var(--c-txt-1);
+  border-color:var(--c-border-1);
+}
+
+/* panels */
+.tpanel{
+  flex:1; overflow-y:auto; padding:15px;
+  display:flex; flex-direction:column; gap:11px;
+}
+
+/* ─── Idle state ─────────────────────────────────────────────────────────── */
+.idle-wrap{
+  display:flex; flex-direction:column; align-items:center;
+  text-align:center; padding:30px 16px; gap:12px;
+}
+.idle-graphic{ width:76px; height:76px; color:var(--c-blue); opacity:.45 }
+.idle-title{ font-weight:600; font-size:15px; color:var(--c-txt-1) }
+.idle-body{ font-size:12px; color:var(--c-txt-3); line-height:1.75; max-width:228px }
+.idle-meta{
+  font-family:var(--f-mono); font-size:10px; color:var(--c-txt-4);
+  margin-top:6px; display:flex; align-items:center; gap:7px;
+}
+.idle-dot{ width:3px; height:3px; border-radius:50%; background:var(--c-txt-4) }
+
+/* searching */
+.search-wrap{
+  display:flex; flex-direction:column; align-items:center;
+  text-align:center; padding:30px 16px; gap:14px;
+}
+.search-ring{
+  width:48px; height:48px; border-radius:50%;
+  border:2px solid var(--c-blue-dim); border-top-color:var(--c-blue);
+  animation:spin 1s linear infinite;
+}
+@keyframes spin{ to{ transform:rotate(360deg) } }
+
+/* ─── Result card ────────────────────────────────────────────────────────── */
+.res-card{
+  background:linear-gradient(135deg,rgba(34,197,94,0.07) 0%,rgba(34,197,94,0.04) 100%);
+  border:1px solid rgba(34,197,94,0.18); border-radius:var(--r-lg);
+  padding:15px; position:relative; overflow:hidden;
+}
+.res-card::before{
+  content:''; position:absolute; top:-20px; right:-20px;
+  width:90px; height:90px;
+  background:radial-gradient(circle,rgba(34,197,94,0.12),transparent 65%);
+  pointer-events:none;
+}
+.res-eyebrow{
+  font-family:var(--f-mono); font-size:9px; font-weight:500;
+  letter-spacing:0.12em; color:var(--c-green); margin-bottom:6px;
+}
+.res-name{
+  font-weight:700; font-size:16px; color:var(--c-green-t);
+  line-height:1.25; margin-bottom:10px;
+}
+.res-tags{ display:flex; gap:5px; flex-wrap:wrap }
+.rtag{
+  font-family:var(--f-mono); font-size:9px; padding:3px 9px;
+  border-radius:99px; font-weight:500;
+}
+.rtag.g{
+  background:rgba(241, 244, 242, 0.1); color:var(--c-green-t);
+  border:1px solid rgba(34,197,94,0.20);
+}
+.rtag.n{
+  background:var(--c-raised); color:var(--c-txt-2);
+  border:1px solid var(--c-border-1);
+}
+
+/* metrics pair */
+.metrics{ display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.mcard{
+  background:var(--c-raised); border:1px solid var(--c-border-1);
+  border-radius:var(--r-md); padding:13px 13px 11px;
+}
+.mcard.accent{
+  background:var(--c-blue-dim); border-color:rgba(59,130,246,0.20);
+}
+.mcard-label{ font-size:10px; color:var(--c-txt-3); margin-bottom:7px }
+.mcard-value{
+  font-weight:700; font-size:26px; color:var(--c-txt-1);
+  line-height:1; letter-spacing:-0.01em;
+}
+.mcard.accent .mcard-value{ color:var(--c-blue-t) }
+.mcard-unit{
+  font-family:var(--f-mono); font-size:9px; color:var(--c-txt-4); margin-top:5px
+}
+
+/* contact */
+.contact-strip{
+  display:flex; align-items:center; justify-content:space-between;
+  background:var(--c-raised); border:1px solid var(--c-border-1);
+  border-radius:var(--r-md); padding:11px 13px;
+}
+.contact-key{
+  font-family:var(--f-mono); font-size:9px; letter-spacing:0.1em; color:var(--c-txt-4)
+}
+.contact-val{
+  font-family:var(--f-mono); font-size:12px; font-weight:500;
+  color:var(--c-blue-t); transition:color .15s; letter-spacing:0.03em;
+}
+.contact-val:hover{ color:var(--c-txt-1) }
+.contact-val.sm{ font-size:11px }
+
+/* dispatch button */
+.btn-dispatch{
+  width:100%; padding:13px 18px; font-size:13px; font-weight:600;
+  letter-spacing:0.025em; border-radius:var(--r-md);
+  border:1px solid rgba(245,158,11,0.30);
+  background:var(--c-amber-dim); color:var(--c-amber-t);
+  display:flex; align-items:center; justify-content:center; gap:9px;
+  transition:all .2s; position:relative; overflow:hidden;
+}
+.btn-dispatch::after{
+  content:''; position:absolute; inset:0;
+  background:linear-gradient(135deg,rgba(245,158,11,0.06),transparent);
+  pointer-events:none;
+}
+.btn-dispatch:hover:not(:disabled){
+  background:var(--c-amber-hi); border-color:rgba(245,158,11,0.48);
+  transform:translateY(-1px); box-shadow:0 6px 22px rgba(245,158,11,0.18);
+}
+.btn-dispatch:active:not(:disabled){ transform:translateY(0) }
+.btn-dispatch:disabled{ opacity:.45; cursor:not-allowed; transform:none }
+.btn-dispatch.done{
+  background:var(--c-green-dim); border-color:rgba(34,197,94,0.25);
+  color:var(--c-green-t);
+}
+
+/* confirm box */
+.confirm-box{
+  background:var(--c-green-dim); border:1px solid rgba(34,197,94,0.18);
+  border-radius:var(--r-md); padding:13px;
+  animation:rise .35s cubic-bezier(.4,0,.2,1);
+}
+@keyframes rise{ from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none} }
+.confirm-row{
+  display:flex; align-items:center; gap:7px; margin-bottom:8px
+}
+.confirm-dot{
+  width:7px; height:7px; border-radius:50%; background:var(--c-green);
+  box-shadow:0 0 8px rgba(34,197,94,.6); animation:pulse .9s infinite;
+  flex-shrink:0;
+}
+.confirm-status{
+  font-family:var(--f-mono); font-size:9px; font-weight:500;
+  color:var(--c-green-t); letter-spacing:0.08em;
+}
+.confirm-text{ font-size:11px; color:var(--c-txt-2); line-height:1.6; margin-bottom:6px }
+.confirm-contact{ font-family:var(--f-mono); font-size:9px; color:var(--c-txt-4) }
+
+/* ghost button */
+.btn-ghost{
+  width:100%; padding:10px; font-size:12px; font-weight:500;
+  border-radius:var(--r-md); border:1px solid var(--c-border-1);
+  color:var(--c-txt-4); transition:all .15s;
+}
+.btn-ghost:hover{ color:var(--c-txt-1); background:var(--c-hover); border-color:var(--c-border-2) }
+
+/* ─── Panel header ───────────────────────────────────────────────────────── */
+.pnl-bar{
+  display:flex; align-items:center; justify-content:space-between; flex-shrink:0
+}
+.pnl-title{ font-weight:600; font-size:14px; color:var(--c-txt-1) }
+.pnl-count{ font-family:var(--f-mono); font-size:10px; color:var(--c-txt-4) }
+.btn-clear{
+  font-family:var(--f-mono); font-size:10px; color:var(--c-txt-4);
+  padding:4px 9px; border:1px solid var(--c-border-0);
+  border-radius:var(--r-sm); transition:all .15s;
+}
+.btn-clear:hover{ color:var(--c-red); border-color:rgba(239,68,68,.3); background:var(--c-red-dim) }
+
+/* ─── Hospital table ─────────────────────────────────────────────────────── */
+.tbl-wrap{
+  overflow:auto; border:1px solid var(--c-border-0);
+  border-radius:var(--r-md); background:var(--c-raised);
+}
+.htbl{ width:100%; border-collapse:collapse; font-size:11px; min-width:460px }
+.htbl thead tr{ background:var(--c-overlay); position:sticky; top:0; z-index:1 }
+.htbl th{
+  padding:9px 11px; text-align:left; font-family:var(--f-mono);
+  font-size:8.5px; font-weight:500; color:var(--c-txt-4);
+  letter-spacing:0.08em; text-transform:uppercase;
+  border-bottom:1px solid var(--c-border-0);
+}
+.htbl td{ padding:9px 11px; border-bottom:1px solid var(--c-border-0); color:var(--c-txt-2) }
+.htbl tbody tr:last-child td{ border-bottom:none }
+.htbl tbody tr:hover td{ background:var(--c-hover); color:var(--c-txt-1) }
+.htbl tbody tr.nr td{ background:var(--c-green-dim) }
+.htbl tbody tr.nr .h-fn{ color:var(--c-green-t) }
+.h-sw{ display:inline-block; width:8px; height:8px; border-radius:2px }
+.h-fn{ font-weight:500; color:var(--c-txt-1) }
+.h-co{ font-family:var(--f-mono); font-size:9px; color:var(--c-txt-4) }
+.h-ph{ font-family:var(--f-mono); font-size:10px; color:var(--c-blue-t) }
+.h-ph:hover{ color:var(--c-txt-1) }
+
+/* ─── Log ────────────────────────────────────────────────────────────────── */
+#log-list{ display:flex; flex-direction:column; gap:6px }
+.log-entry{
+  display:grid; grid-template-columns:26px 1fr auto;
+  gap:10px; align-items:center;
+  padding:11px 13px; background:var(--c-raised);
+  border:1px solid var(--c-border-0); border-radius:var(--r-md);
+  animation:rise .25s ease;
+}
+.log-idx{ font-family:var(--f-mono); font-size:10px; color:var(--c-txt-4); text-align:center }
+.log-name{ font-weight:500; font-size:12px; color:var(--c-txt-1); margin-bottom:2px }
+.log-meta{ font-family:var(--f-mono); font-size:10px; color:var(--c-txt-4) }
+.log-time{ font-family:var(--f-mono); font-size:10px; color:var(--c-txt-4); text-align:right }
+
+/* ─── Stats ──────────────────────────────────────────────────────────────── */
+.sgrid{ display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.scrd{
+  background:var(--c-raised); border:1px solid var(--c-border-0);
+  border-radius:var(--r-md); padding:14px;
+}
+.scrd-l{ font-size:10px; color:var(--c-txt-3); margin-bottom:8px }
+.scrd-v{ font-weight:700; font-size:28px; color:var(--c-txt-1); line-height:1; letter-spacing:-0.02em }
+.freq-title{
+  font-family:var(--f-mono); font-size:9px; letter-spacing:0.1em;
+  color:var(--c-txt-4); text-transform:uppercase; margin-bottom:8px;
+}
+.freq-row{ display:flex; align-items:center; gap:9px; margin-bottom:8px }
+.freq-n{ font-size:11px; color:var(--c-txt-2); width:82px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex-shrink:0 }
+.freq-t{ flex:1; height:4px; background:var(--c-muted); border-radius:2px; overflow:hidden }
+.freq-f{ height:100%; border-radius:2px; transition:width .55s cubic-bezier(.4,0,.2,1) }
+.freq-c{ font-family:var(--f-mono); font-size:10px; color:var(--c-txt-4); width:18px; text-align:right; flex-shrink:0 }
+
+/* ─── Status bar ─────────────────────────────────────────────────────────── */
+.sbar{
+  border-top:1px solid var(--c-border-0); padding:8px 14px;
+  display:flex; align-items:center; flex-shrink:0;
+}
+
+/* ─── Empty / error ──────────────────────────────────────────────────────── */
+.empty{
+  font-family:var(--f-mono); font-size:10px; color:var(--c-txt-4);
+  text-align:center; padding:26px 0;
+}
+.err-wrap{
+  display:flex; flex-direction:column; align-items:center;
+  text-align:center; padding:30px 16px; gap:12px;
+}
+.err-icon{ color:var(--c-red); opacity:.55 }
+</style>
 </head>
 <body>
+<div class="app">
 
-  <!-- ── Header ── -->
-  <header class="header">
-    <div class="header-brand">
-      <div class="header-icon">+</div>
-      <div>
-        <div class="header-title">MediRoute</div>
-        <div class="header-sub">Emergency Hospital Finder · Divide &amp; Conquer</div>
-      </div>
+<!-- ── Top bar ── -->
+<header class="topbar">
+  <div class="tb-left">
+    <div class="tb-logo">
+      <svg width="17" height="17" viewBox="0 0 17 17" fill="none">
+        <rect x="6.5" y="1" width="4" height="15" rx="1.5" fill="white"/>
+        <rect x="1" y="6.5" width="15" height="4" rx="1.5" fill="white"/>
+      </svg>
     </div>
-    <div class="mode-switcher">
-      <button id="btn-hospital" class="mode-btn active hospital" onclick="setMode('hospital')">+ Hospital</button>
-      <button id="btn-patient"  class="mode-btn"                 onclick="setMode('patient')">+ Patient</button>
-    </div>
-  </header>
-
-  <!-- ── Layout ── -->
-  <div class="layout">
-
-    <!-- Left: map + algo trace -->
-    <div class="left-col">
-      <div class="map-wrap">
-        <canvas id="map"></canvas>
-        <div class="map-badge" id="map-badge">+ HOSPITAL · CLICK TO PLACE</div>
-        <div class="map-ver">MediRoute v1.0</div>
-      </div>
-
-      <div class="card algo-card">
-        <div class="card-header"><span class="accent-bar green"></span>Algorithm Trace</div>
-        <div class="steps" id="steps">
-          <div class="step" id="s-sort">
-            <span class="step-icon">○</span>
-            <div><div class="step-label">1. Sort by X coordinate</div><div class="step-detail" id="d-sort">O(n log n) preprocessing</div></div>
-          </div>
-          <div class="step" id="s-divide">
-            <span class="step-icon">○</span>
-            <div><div class="step-label">2. Divide into halves</div><div class="step-detail" id="d-divide">Divide &amp; conquer split</div></div>
-          </div>
-          <div class="step" id="s-conquer">
-            <span class="step-icon">○</span>
-            <div><div class="step-label">3. Recurse on each half</div><div class="step-detail" id="d-conquer">Find best in L and R</div></div>
-          </div>
-          <div class="step" id="s-strip">
-            <span class="step-icon">○</span>
-            <div><div class="step-label">4. Check boundary strip</div><div class="step-detail" id="d-strip">Cross-boundary candidates</div></div>
-          </div>
-          <div class="step" id="s-result">
-            <span class="step-icon">○</span>
-            <div><div class="step-label">5. Return closest hospital</div><div class="step-detail" id="d-result">O(n log n) complete</div></div>
-          </div>
-        </div>
-        <div class="complexity-box">
-          <span class="c-amber">Complexity:</span> O(n log n) time · O(n) space &nbsp;·&nbsp;
-          <span class="c-green">faster than O(n²) brute force</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Right: sidebar -->
-    <aside class="sidebar">
-      <div class="tabs">
-        <button class="tab active" onclick="switchTab('dispatch',this)">Dispatch</button>
-        <button class="tab"        onclick="switchTab('hospitals',this)">Hospitals</button>
-        <button class="tab"        onclick="switchTab('log',this)">Log</button>
-        <button class="tab"        onclick="switchTab('stats',this)">Stats</button>
-      </div>
-
-      <!-- Dispatch -->
-      <div id="tab-dispatch" class="tab-panel active">
-        <div id="dispatch-empty" class="card info-card">
-          <div class="info-icon">🗺️</div>
-          <p>Switch to <span class="c-red">Patient</span> mode<br>and click the map to begin</p>
-        </div>
-        <div id="dispatch-result" class="hidden">
-          <div class="card result-card">
-            <div class="result-header">
-              <div class="result-check">✓</div>
-              <div>
-                <div class="result-label">Nearest Hospital</div>
-                <div class="result-name" id="result-name">—</div>
-                <div class="result-spec" id="result-spec">—</div>
-              </div>
-            </div>
-            <div class="result-stats">
-              <div class="stat-box"><div class="stat-label">📍 Distance</div><div class="stat-val" id="result-dist">—</div></div>
-              <div class="stat-box"><div class="stat-label">⏱ ETA</div><div class="stat-val" id="result-eta">—</div></div>
-            </div>
-          </div>
-          <button id="dispatch-btn" class="dispatch-btn" onclick="dispatchAmbulance()">🚑 Dispatch Ambulance</button>
-          <button id="clear-btn"    class="clear-btn hidden" onclick="clearEmergency()">New Emergency</button>
-        </div>
-      </div>
-
-      <!-- Hospitals -->
-      <div id="tab-hospitals" class="tab-panel hidden">
-        <div class="card">
-          <div class="card-header"><span class="accent-bar blue"></span>Hospitals <span id="h-count" class="badge">0</span></div>
-          <button class="add-btn" onclick="toggleAddForm()">+ Add Hospital</button>
-          <div id="add-form" class="add-form hidden">
-            <input  id="new-name"      class="inp" placeholder="Hospital name" />
-            <select id="new-specialty" class="inp">
-              <option>Trauma</option><option>Cardiology</option><option>Oncology</option>
-              <option>Neurology</option><option>Pediatrics</option><option>Orthopedics</option>
-              <option>General</option><option>Burns</option>
-            </select>
-            <div class="form-row">
-              <button class="btn-primary" onclick="addHospital()">Place on Map ↗</button>
-              <button class="btn-ghost"   onclick="toggleAddForm()">Cancel</button>
-            </div>
-          </div>
-          <div id="hospital-list" class="hospital-list"></div>
-        </div>
-      </div>
-
-      <!-- Log -->
-      <div id="tab-log" class="tab-panel hidden">
-        <div class="card">
-          <div class="card-header">
-            <span class="accent-bar amber"></span>Dispatch Log
-            <button class="icon-btn" onclick="clearHistory()" title="Clear">🗑</button>
-          </div>
-          <div id="log-list" class="log-list"><p class="empty-msg">No dispatches yet.</p></div>
-        </div>
-      </div>
-
-      <!-- Stats -->
-      <div id="tab-stats" class="tab-panel hidden">
-        <div class="card">
-          <div class="card-header"><span class="accent-bar violet"></span>Stats</div>
-          <div class="stats-grid">
-            <div class="stat-card"><div class="stat-card-label">Dispatches</div><div class="stat-card-val" id="st-dispatches">0</div></div>
-            <div class="stat-card"><div class="stat-card-label">Hospitals</div> <div class="stat-card-val" id="st-hospitals">0</div></div>
-            <div class="stat-card"><div class="stat-card-label">Avg dist</div>  <div class="stat-card-val" id="st-avg">—</div></div>
-            <div class="stat-card"><div class="stat-card-label">Active</div>    <div class="stat-card-val" id="st-active">0</div></div>
-          </div>
-          <div id="freq-bars" class="freq-bars"></div>
-        </div>
-      </div>
-
-      <!-- Status bar -->
-      <div class="status-bar">
-        <div class="status-dot-wrap">
-          <div class="status-dot" id="status-dot"></div>
-          <span id="status-text">Standby</span>
-        </div>
-        <span id="status-count">0 hospitals</span>
-      </div>
-    </aside>
+    <span class="tb-wordmark">MEDIROUTE</span>
+    <span class="tb-pipe"></span>
+    <span class="tb-subtitle">Mangalore Emergency Response System</span>
   </div>
+  <div class="tb-right">
+    <div class="tb-status">
+      <div class="status-dot" id="sys-dot"></div>
+      <span id="sys-txt">Initialising...</span>
+    </div>
+    <div class="tb-coord">12.84&ndash;12.92&thinsp;N &nbsp;&middot;&nbsp; 74.82&ndash;74.90&thinsp;E</div>
+  </div>
+</header>
 
-  <!-- Scripts: algorithm first, then map, then app -->
-  <script src="/js/algorithm.js"></script>
-  <script src="/js/map.js"></script>
-  <script src="/js/app.js"></script>
+<!-- ── Main ── -->
+<div class="main">
+
+  <!-- Left column -->
+  <div class="lcol">
+
+    <!-- Map -->
+    <div class="map-shell" id="map-wrap">
+      <canvas id="map"></canvas>
+      <div class="hud-tl">
+        <div class="hud-region">MANGALORE REGION</div>
+        <div class="hud-hint" id="map-hint">Click any location on the map to place a patient</div>
+      </div>
+      <div class="hud-tr">
+        <div class="hud-count"><span id="h-count">10</span> hospitals</div>
+      </div>
+      <div class="hud-bl">
+        <div class="scale-bar"></div>
+        <span class="scale-label">5 km</span>
+      </div>
+    </div>
+
+    <!-- Algorithm trace -->
+    <div class="algo-panel">
+      <div class="algo-header">
+        <div class="algo-titles">
+          <div class="algo-eyebrow">ALGORITHM TRACE</div>
+          <div class="algo-name">Closest Pair of Points &mdash; Divide &amp; Conquer</div>
+        </div>
+        <div class="algo-pills">
+          <span class="pill">T: O(n log n)</span>
+          <span class="pill">S: O(n)</span>
+        </div>
+      </div>
+      <div class="steps">
+
+        <div class="step" id="step-sort">
+          <span class="step-n">01</span>
+          <div class="step-track"><div class="step-fill" id="bar-sort"></div></div>
+          <div class="step-body">
+            <div class="step-title">Sort hospitals by X-coordinate (longitude)</div>
+            <div class="step-desc" id="detail-sort">Preprocessing: arrange all n nodes for binary division</div>
+          </div>
+          <div class="step-icon" id="icon-sort"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="rgba(38,51,71,0.9)" stroke-width="1.3"/></svg></div>
+        </div>
+
+        <div class="step" id="step-divide">
+          <span class="step-n">02</span>
+          <div class="step-track"><div class="step-fill" id="bar-divide"></div></div>
+          <div class="step-body">
+            <div class="step-title">Divide into left and right halves</div>
+            <div class="step-desc" id="detail-divide">Split at median x &mdash; divide line visible on map</div>
+          </div>
+          <div class="step-icon" id="icon-divide"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="rgba(38,51,71,0.9)" stroke-width="1.3"/></svg></div>
+        </div>
+
+        <div class="step" id="step-conquer">
+          <span class="step-n">03</span>
+          <div class="step-track"><div class="step-fill" id="bar-conquer"></div></div>
+          <div class="step-body">
+            <div class="step-title">Recurse &mdash; find nearest in each half</div>
+            <div class="step-desc" id="detail-conquer">Conquer phase returns best candidate per partition</div>
+          </div>
+          <div class="step-icon" id="icon-conquer"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="rgba(38,51,71,0.9)" stroke-width="1.3"/></svg></div>
+        </div>
+
+        <div class="step" id="step-strip">
+          <span class="step-n">04</span>
+          <div class="step-track"><div class="step-fill" id="bar-strip"></div></div>
+          <div class="step-body">
+            <div class="step-title">Examine strip zone around divide boundary</div>
+            <div class="step-desc" id="detail-strip">Cross-boundary candidates within &delta; shown on map</div>
+          </div>
+          <div class="step-icon" id="icon-strip"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="rgba(38,51,71,0.9)" stroke-width="1.3"/></svg></div>
+        </div>
+
+        <div class="step" id="step-result">
+          <span class="step-n">05</span>
+          <div class="step-track"><div class="step-fill" id="bar-result"></div></div>
+          <div class="step-body">
+            <div class="step-title">Return globally closest hospital</div>
+            <div class="step-desc" id="detail-result">Global minimum confirmed &mdash; O(n log n) complete</div>
+          </div>
+          <div class="step-icon" id="icon-result"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="rgba(38,51,71,0.9)" stroke-width="1.3"/></svg></div>
+        </div>
+
+      </div>
+    </div>
+  </div><!-- /lcol -->
+
+  <!-- Right sidebar -->
+  <div class="rcol">
+
+    <div class="tabs">
+      <button class="tab active" onclick="showTab('dispatch',this)">Dispatch</button>
+      <button class="tab" onclick="showTab('hospitals',this)">Hospitals</button>
+      <button class="tab" onclick="showTab('log',this)">Log</button>
+      <button class="tab" onclick="showTab('stats',this)">Statistics</button>
+    </div>
+
+    <!-- ── DISPATCH ── -->
+    <div class="tpanel" id="tab-dispatch">
+
+      <div id="p-idle">
+        <div class="idle-wrap">
+          <svg class="idle-graphic" viewBox="0 0 80 80" fill="none">
+            <circle cx="40" cy="40" r="38" stroke="currentColor" stroke-opacity=".14" stroke-dasharray="4 3"/>
+            <circle cx="40" cy="40" r="26" stroke="currentColor" stroke-opacity=".09"/>
+            <rect x="36" y="15" width="8" height="50" rx="2" fill="currentColor" fill-opacity=".18"/>
+            <rect x="15" y="36" width="50" height="8" rx="2" fill="currentColor" fill-opacity=".18"/>
+            <circle cx="40" cy="40" r="5.5" fill="currentColor" fill-opacity=".35"/>
+          </svg>
+          <div class="idle-title">No Emergency Active</div>
+          <p class="idle-body">Click any location on the Mangalore map to place a patient. The system identifies the nearest hospital using the Divide and Conquer algorithm.</p>
+          <div class="idle-meta">
+            <span><span id="h-count2">10</span> hospitals indexed</span>
+            <div class="idle-dot"></div>
+            <span>Region coverage active</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="p-search" style="display:none">
+        <div class="search-wrap">
+          <div class="search-ring"></div>
+          <div class="idle-title">Processing Emergency</div>
+          <p class="idle-body">Executing Divide and Conquer across all hospital nodes in the region.</p>
+        </div>
+      </div>
+
+      <div id="p-result" style="display:none;flex-direction:column;gap:11px">
+        <div class="res-card">
+          <div class="res-eyebrow">NEAREST HOSPITAL IDENTIFIED</div>
+          <div class="res-name" id="res-name">—</div>
+          <div class="res-tags">
+            <span class="rtag g" id="res-spec">—</span>
+            <span class="rtag n" id="res-beds">—</span>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <div class="mcard">
+            <div class="mcard-label">Distance</div>
+            <div class="mcard-value" id="res-dist">—</div>
+            <div class="mcard-unit">kilometres</div>
+          </div>
+          <div class="mcard accent">
+            <div class="mcard-label">Est. Response</div>
+            <div class="mcard-value" id="res-eta">—</div>
+            <div class="mcard-unit">minutes</div>
+          </div>
+        </div>
+
+        <div class="contact-strip">
+          <span class="contact-key">DIRECT LINE</span>
+          <a class="contact-val" id="res-phone" href="#">—</a>
+        </div>
+
+        <button class="btn-dispatch" id="btn-dispatch" onclick="dispatchAmbulance()">
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none" style="flex-shrink:0">
+            <path d="M1 10V6.5L3.5 3H11l2 3V10H1z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+            <circle cx="4" cy="10.5" r="1.5" stroke="currentColor" stroke-width="1.25"/>
+            <circle cx="11" cy="10.5" r="1.5" stroke="currentColor" stroke-width="1.25"/>
+          </svg>
+          Dispatch Ambulance
+        </button>
+
+        <div id="p-confirm" style="display:none">
+          <div class="confirm-box">
+            <div class="confirm-row">
+              <div class="confirm-dot"></div>
+              <span class="confirm-status">AMBULANCE DISPATCHED</span>
+            </div>
+            <p class="confirm-text"><strong id="conf-name">—</strong> has been notified and is en route to the patient location.</p>
+            <div class="confirm-contact">Direct line &mdash; <a class="contact-val sm" id="conf-phone" href="#">—</a></div>
+          </div>
+        </div>
+
+        <button class="btn-ghost" onclick="newEmergency()">New Emergency</button>
+      </div>
+
+      <div id="p-error" style="display:none">
+        <div class="err-wrap">
+          <div class="err-icon">
+            <svg width="38" height="38" viewBox="0 0 38 38" fill="none">
+              <circle cx="19" cy="19" r="17" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M19 10v9M19 23v2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="idle-title">Connection Error</div>
+          <p class="idle-body">Cannot reach the server. Verify the Node.js server is running on port 3000 then retry.</p>
+          <button class="btn-ghost" style="margin-top:8px;width:auto;padding:8px 22px" onclick="newEmergency()">Retry</button>
+        </div>
+      </div>
+
+    </div><!-- /tab-dispatch -->
+
+    <!-- ── HOSPITALS ── -->
+    <div class="tpanel" id="tab-hospitals" style="display:none">
+      <div class="pnl-bar">
+        <span class="pnl-title">Hospital Index</span>
+        <span class="pnl-count" id="h-tbl-count">10 facilities</span>
+      </div>
+      <div class="tbl-wrap">
+        <table class="htbl">
+          <thead>
+            <tr><th></th><th>Facility</th><th>Specialty</th><th>Beds</th><th>Coordinates</th><th>Contact</th></tr>
+          </thead>
+          <tbody id="htbl-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── LOG ── -->
+    <div class="tpanel" id="tab-log" style="display:none">
+      <div class="pnl-bar">
+        <span class="pnl-title">Dispatch Log</span>
+        <button class="btn-clear" onclick="clearLog()">Clear</button>
+      </div>
+      <div id="log-list"><div class="empty">No dispatches recorded this session.</div></div>
+    </div>
+
+    <!-- ── STATISTICS ── -->
+    <div class="tpanel" id="tab-stats" style="display:none">
+      <div class="pnl-title" style="margin-bottom:10px">Session Statistics</div>
+      <div class="sgrid">
+        <div class="scrd"><div class="scrd-l">Dispatches</div>  <div class="scrd-v" id="st-total">0</div></div>
+        <div class="scrd"><div class="scrd-l">Hospitals</div>   <div class="scrd-v" id="st-hosp">10</div></div>
+        <div class="scrd"><div class="scrd-l">Avg. Distance</div><div class="scrd-v" id="st-avg">—</div></div>
+        <div class="scrd"><div class="scrd-l">Active Cases</div> <div class="scrd-v" id="st-active">0</div></div>
+      </div>
+      <div class="freq-title" style="margin-top:4px">Dispatch Frequency</div>
+      <div id="freq-bars"><div class="empty">No data yet.</div></div>
+    </div>
+
+    <!-- Status bar -->
+    <div class="sbar">
+      <div class="tb-status">
+        <div class="status-dot" id="sb-dot"></div>
+        <span id="sb-txt" style="font-family:var(--f-mono);font-size:10px;color:var(--c-txt-3)">System Ready</span>
+      </div>
+    </div>
+
+  </div><!-- /rcol -->
+
+</div><!-- /main -->
+</div><!-- /app -->
+
+<script>
+/* ═══════════════════════════════════════════════════
+   ALGORITHM  —  Divide & Conquer + A*
+═══════════════════════════════════════════════════ */
+function euclidean(a,b){return Math.sqrt((a.x-b.x)**2+(a.y-b.y)**2)}
+function bruteClosest(pts,t){
+  let b=null,bd=Infinity;
+  pts.forEach(h=>{const d=euclidean(h,t);if(d<bd){bd=d;b=h;}});
+  return{hospital:b,distance:bd};
+}
+function dc(sorted,t){
+  if(sorted.length<=3)return bruteClosest(sorted,t);
+  const m=Math.floor(sorted.length/2),mx=sorted[m].x;
+  const lb=dc(sorted.slice(0,m),t),rb=dc(sorted.slice(m),t);
+  let best=lb.distance<rb.distance?lb:rb;
+  const d=best.distance;
+  const strip=sorted.filter(h=>Math.abs(h.x-mx)<d).sort((a,b)=>a.y-b.y);
+  for(let i=0;i<strip.length;i++)
+    for(let j=i+1;j<strip.length&&(strip[j].y-strip[i].y)<d;j++)
+      for(const p of[strip[i],strip[j]]){const v=euclidean(p,t);if(v<best.distance)best={hospital:p,distance:v};}
+  return best;
+}
+function closestHospital(list,t){
+  if(!list.length)return null;
+  return dc([...list].sort((a,b)=>a.x-b.x),t);
+}
+function haversine(la1,lo1,la2,lo2){
+  const R=6371,dLa=(la2-la1)*Math.PI/180,dLo=(lo2-lo1)*Math.PI/180;
+  const a=Math.sin(dLa/2)**2+Math.cos(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.sin(dLo/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+function astarRoute(from,to){
+  const G=28,cell=p=>({c:Math.max(0,Math.min(G-1,Math.round(p.x*G))),r:Math.max(0,Math.min(G-1,Math.round(p.y*G)))}),
+        norm=({c,r})=>({x:c/G,y:r/G}),key=(c,r)=>`${c},${r}`;
+  const s=cell(from),e=cell(to),hf=(c,r)=>Math.abs(c-e.c)+Math.abs(r-e.r);
+  const open=[{...s,g:0,f:hf(s.c,s.r)}],cl=new Set(),gm={[key(s.c,s.r)]:0},par={};
+  const dirs=[[0,1],[1,0],[0,-1],[-1,0],[1,1],[-1,1],[1,-1],[-1,-1]];
+  let found=false;
+  while(open.length){
+    open.sort((a,b)=>a.f-b.f);
+    const cur=open.shift(),ck=key(cur.c,cur.r);
+    if(cl.has(ck))continue;cl.add(ck);
+    if(cur.c===e.c&&cur.r===e.r){found=true;break;}
+    for(const[dc,dr]of dirs){
+      const nc=cur.c+dc,nr=cur.r+dr;
+      if(nc<0||nc>=G||nr<0||nr>=G)continue;
+      const nk=key(nc,nr);if(cl.has(nk))continue;
+      const ng=gm[ck]+(dc&&dr?1.4:1);
+      if(gm[nk]===undefined||ng<gm[nk]){gm[nk]=ng;par[nk]={c:cur.c,r:cur.r};open.push({c:nc,r:nr,g:ng,f:ng+hf(nc,nr)});}
+    }
+  }
+  if(!found)return[from,to];
+  const path=[];let cur={c:e.c,r:e.r};
+  while(cur){path.unshift(norm(cur));const p=par[key(cur.c,cur.r)];if(!p||(p.c===cur.c&&p.r===cur.r))break;cur=p;}
+  if(!path.length||path[0].x!==from.x)path.unshift(from);
+  path.push(to);return path;
+}
+
+/* ═══════════════════════════════════════════════════
+   MAP RENDERER
+═══════════════════════════════════════════════════ */
+const HC=['#3b82f6','#14b8a6','#f59e0b','#8b5cf6','#ec4899','#06b6d4','#84cc16','#f97316','#ef4444','#6366f1'];
+
+let M={hospitals:[],patient:null,nearest:null,route:null,ambulancePos:null,
+       divideX:null,stripDelta:null,highlightIds:[],algoStep:null,showLines:false};
+let _raf=null;
+
+function initMap(){
+  const cv=document.getElementById('map'),wrap=document.getElementById('map-wrap');
+  function resize(){cv.width=wrap.clientWidth;cv.height=wrap.clientHeight;}
+  resize();window.addEventListener('resize',resize);
+  cv.addEventListener('click',e=>{
+    if(APP.routing==='dispatched')return;
+    const r=cv.getBoundingClientRect();
+    placePatient((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
+  });
+  (function loop(){draw();_raf=requestAnimationFrame(loop);})();
+}
+function ms(u){Object.assign(M,u);}
+
+function draw(){
+  const cv=document.getElementById('map');if(!cv)return;
+  const ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+  if(!W||!H)return;
+
+  /* background */
+  ctx.fillStyle='#030710';ctx.fillRect(0,0,W,H);
+
+  /* grid */
+  ctx.strokeStyle='rgba(255,255,255,0.024)';ctx.lineWidth=1;
+  for(let i=1;i<16;i++){ctx.beginPath();ctx.moveTo(i*W/16,0);ctx.lineTo(i*W/16,H);ctx.stroke();}
+  for(let j=1;j<12;j++){ctx.beginPath();ctx.moveTo(0,j*H/12);ctx.lineTo(W,j*H/12);ctx.stroke();}
+
+  /* sea tint */
+  const sg=ctx.createLinearGradient(0,0,W*.1,0);
+  sg.addColorStop(0,'rgba(6,182,212,.07)');sg.addColorStop(1,'rgba(6,182,212,0)');
+  ctx.fillStyle=sg;ctx.fillRect(0,0,W*.1,H);
+
+  /* roads */
+  [[[.42,.02],[.43,.25],[.44,.5],[.44,.75],[.45,1]],
+   [[0,.44],[.2,.44],[.42,.43],[.65,.42]],
+   [[.44,.1],[.6,.14],[.78,.08],[.95,.04]],
+   [[.44,.54],[.55,.59],[.7,.64],[.85,.68]],
+   [[.18,.28],[.3,.36],[.42,.43]],
+   [[.36,.57],[.42,.5],[.44,.42]],
+   [[.44,.43],[.55,.38],[.68,.34]],
+   [[.44,.3],[.52,.26],[.64,.22]]].forEach(pts=>{
+    ctx.save();ctx.strokeStyle='rgba(148,163,184,.085)';ctx.lineWidth=2;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();ctx.moveTo(pts[0][0]*W,pts[0][1]*H);
+    pts.slice(1).forEach(([x,y])=>ctx.lineTo(x*W,y*H));ctx.stroke();ctx.restore();
+  });
+
+  /* divide line */
+  if(M.divideX!==null){
+    const dx=M.divideX*W;
+    ctx.save();ctx.strokeStyle='rgba(139,92,246,.5)';ctx.lineWidth=1;ctx.setLineDash([6,4]);
+    ctx.beginPath();ctx.moveTo(dx,0);ctx.lineTo(dx,H);ctx.stroke();ctx.setLineDash([]);
+    ctx.font='bold 9px JetBrains Mono';ctx.fillStyle='rgba(139,92,246,.55)';
+    ctx.textAlign='right';ctx.fillText('LEFT',dx-5,15);
+    ctx.textAlign='left';ctx.fillText('RIGHT',dx+5,15);
+    ctx.restore();
+  }
+
+  /* strip */
+  if(M.divideX!==null&&M.stripDelta!==null){
+    const dx=M.divideX*W,sw=M.stripDelta*W;
+    ctx.save();ctx.fillStyle='rgba(59,130,246,.048)';ctx.fillRect(dx-sw,0,sw*2,H);
+    ctx.strokeStyle='rgba(59,130,246,.18)';ctx.lineWidth=1;ctx.setLineDash([3,4]);
+    ctx.strokeRect(dx-sw,0,sw*2,H);ctx.setLineDash([]);
+    ctx.font='bold 8px JetBrains Mono';ctx.fillStyle='rgba(59,130,246,.3)';ctx.textAlign='center';
+    ctx.fillText('STRIP ZONE',dx,H-8);ctx.restore();
+  }
+
+  /* dim lines to all hospitals */
+  if(M.patient&&M.showLines){
+    M.hospitals.forEach(h=>{
+      if(M.nearest?.hospital?.id===h.id)return;
+      ctx.save();ctx.strokeStyle='rgba(255,255,255,.04)';ctx.lineWidth=1;ctx.setLineDash([2,6]);
+      ctx.beginPath();ctx.moveTo(M.patient.x*W,M.patient.y*H);ctx.lineTo(h.x*W,h.y*H);ctx.stroke();
+      ctx.setLineDash([]);ctx.restore();
+    });
+  }
+
+  /* route */
+  if(M.route&&M.route.length>=2){
+    ctx.save();
+    ctx.strokeStyle='rgba(245,158,11,.1)';ctx.lineWidth=14;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();ctx.moveTo(M.route[0].x*W,M.route[0].y*H);
+    M.route.slice(1).forEach(p=>ctx.lineTo(p.x*W,p.y*H));ctx.stroke();
+    ctx.strokeStyle='rgba(245,158,11,.28)';ctx.lineWidth=4;
+    ctx.beginPath();ctx.moveTo(M.route[0].x*W,M.route[0].y*H);
+    M.route.slice(1).forEach(p=>ctx.lineTo(p.x*W,p.y*H));ctx.stroke();
+    ctx.strokeStyle='#f59e0b';ctx.lineWidth=2;ctx.setLineDash([10,8]);
+    ctx.lineDashOffset=-((Date.now()/45)%18);
+    ctx.beginPath();ctx.moveTo(M.route[0].x*W,M.route[0].y*H);
+    M.route.slice(1).forEach(p=>ctx.lineTo(p.x*W,p.y*H));ctx.stroke();
+    ctx.setLineDash([]);ctx.restore();
+  }
+
+  /* nearest line */
+  if(M.nearest&&M.patient&&!M.route){
+    const px=M.patient.x*W,py=M.patient.y*H,nx=M.nearest.hospital.x*W,ny=M.nearest.hospital.y*H;
+    ctx.save();
+    ctx.strokeStyle='rgba(34,197,94,.09)';ctx.lineWidth=12;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(nx,ny);ctx.stroke();
+    ctx.strokeStyle='#22c55e';ctx.lineWidth=1.5;ctx.setLineDash([8,5]);
+    ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(nx,ny);ctx.stroke();ctx.setLineDash([]);
+    const mx=(px+nx)/2,my=(py+ny)/2;
+    const d=M.nearest.distanceKm||(M.nearest.distance*100).toFixed(1);
+    const lbl=`${d} km`;
+    ctx.font='500 10px JetBrains Mono';
+    const tw=ctx.measureText(lbl).width;
+    ctx.fillStyle='rgba(3,7,16,.92)';ctx.beginPath();ctx.roundRect(mx-tw/2-8,my-11,tw+16,22,5);ctx.fill();
+    ctx.strokeStyle='rgba(34,197,94,.25)';ctx.lineWidth=1;ctx.stroke();
+    ctx.fillStyle='#86efac';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(lbl,mx,my);
+    ctx.restore();
+  }
+
+  /* hospitals */
+  M.hospitals.forEach((h,i)=>{
+    const cx=h.x*W,cy=h.y*H,col=HC[i%HC.length];
+    const isN=M.nearest?.hospital?.id===h.id,isH=M.highlightIds.includes(h.id);
+    const dim=M.highlightIds.length>0&&!isH&&!isN;
+
+    ctx.save();ctx.globalAlpha=dim?.17:1;
+
+    /* nearest glow */
+    if(isN&&M.algoStep==='result'){
+      const pulse=(Math.sin(Date.now()/500)+1)/2;
+      const g=ctx.createRadialGradient(cx,cy,4,cx,cy,38);
+      g.addColorStop(0,`rgba(34,197,94,${.16+pulse*.1})`);g.addColorStop(1,'rgba(34,197,94,0)');
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,38,0,Math.PI*2);ctx.fill();
+    }
+
+    /* ring */
+    if(isH||isN){
+      ctx.strokeStyle=isN?'#22c55e':col;ctx.lineWidth=isN?2.2:1.2;
+      if(!isN)ctx.setLineDash([3,3]);
+      ctx.beginPath();ctx.arc(cx,cy,22,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+    }
+
+    /* icon */
+    const sz=isN?20:15;
+    ctx.shadowColor=isN?'#22c55e':col;ctx.shadowBlur=isN?16:isH?9:3;
+    ctx.fillStyle=isN?'#22c55e':col;
+    ctx.beginPath();ctx.roundRect(cx-sz/2,cy-sz/2,sz,sz,3);ctx.fill();
+
+    /* cross */
+    ctx.shadowBlur=0;ctx.strokeStyle='rgba(0,0,0,.72)';ctx.lineWidth=isN?2.8:2.1;ctx.lineCap='round';
+    const arm=sz*.27;
+    ctx.beginPath();ctx.moveTo(cx-arm,cy);ctx.lineTo(cx+arm,cy);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(cx,cy-arm);ctx.lineTo(cx,cy+arm);ctx.stroke();
+
+    /* label */
+    ctx.globalAlpha=dim?.12:isN||isH?1:.6;
+    ctx.shadowBlur=0;
+    const lbl=h.name.split(' ').slice(0,2).join(' ');
+    ctx.font=`${isN?600:500} 9px Outfit,sans-serif`;
+    const tw=ctx.measureText(lbl).width;
+    ctx.fillStyle='rgba(3,7,16,.88)';ctx.beginPath();ctx.roundRect(cx-tw/2-4,cy+sz/2+2,tw+8,13,3);ctx.fill();
+    ctx.fillStyle=isN?'#86efac':col;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(lbl,cx,cy+sz/2+9);
+    ctx.restore();
+  });
+
+  /* patient */
+  if(M.patient){
+    const px=M.patient.x*W,py=M.patient.y*H,now=Date.now();
+    for(let r=0;r<3;r++){
+      const ph=((now/1700+r*.33)%1);
+      ctx.save();ctx.beginPath();ctx.arc(px,py,8+ph*26,0,Math.PI*2);
+      ctx.strokeStyle=`rgba(239,68,68,${.38*(1-ph)})`;ctx.lineWidth=1.2;ctx.stroke();ctx.restore();
+    }
+    ctx.save();ctx.fillStyle='#ef4444';ctx.shadowColor='#ef4444';ctx.shadowBlur=18;
+    ctx.beginPath();ctx.arc(px,py,9,0,Math.PI*2);ctx.fill();ctx.restore();
+    ctx.save();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(px,py,3.5,0,Math.PI*2);ctx.fill();ctx.restore();
+    ctx.save();
+    ctx.font='500 8px JetBrains Mono';const lbl='PATIENT';const tw=ctx.measureText(lbl).width;
+    ctx.fillStyle='rgba(3,7,16,.9)';ctx.beginPath();ctx.roundRect(px-tw/2-5,py+14,tw+10,14,3);ctx.fill();
+    ctx.strokeStyle='rgba(239,68,68,.25)';ctx.lineWidth=1;ctx.stroke();
+    ctx.fillStyle='#fca5a5';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(lbl,px,py+21);
+    ctx.restore();
+  }
+
+  /* ambulance */
+  if(M.ambulancePos){
+    const ax=M.ambulancePos.x*W,ay=M.ambulancePos.y*H;
+    ctx.save();ctx.fillStyle='#f59e0b';ctx.shadowColor='#f59e0b';ctx.shadowBlur=20;
+    ctx.beginPath();ctx.roundRect(ax-15,ay-9,30,18,4);ctx.fill();
+    ctx.shadowBlur=0;ctx.fillStyle='#080e1a';ctx.font='bold 9px Outfit';
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('AMB',ax,ay);
+    ctx.restore();
+  }
+}
+
+/* ═══════════════════════════════════════════════════
+   APPLICATION
+═══════════════════════════════════════════════════ */
+const APP={hospitals:[],dispatches:[],routing:'idle',patient:null,nearest:null,algoTimer:null,ambRaf:null};
+const STEPS=['sort','divide','conquer','strip','result'];
+const LAT_MIN=12.840,LAT_MAX=12.920,LNG_MIN=74.820,LNG_MAX=74.900;
+
+document.addEventListener('DOMContentLoaded',async()=>{
+  initMap();
+  setStat('ready','System Ready');
+  try{
+    APP.hospitals=await req('/api/hospitals');
+    ms({hospitals:APP.hospitals});
+    setText('h-count',APP.hospitals.length);
+    setText('h-count2',APP.hospitals.length);
+    setText('h-tbl-count',`${APP.hospitals.length} facilities`);
+    setText('st-hosp',APP.hospitals.length);
+  }catch(e){console.error(e);}
+  try{APP.dispatches=await req('/api/dispatches');}catch(e){}
+  renderLog();renderStats();
+});
+
+async function placePatient(x,y){
+  APP.patient={x,y};APP.nearest=null;APP.routing='idle';
+  clearTimeout(APP.algoTimer);stopAmb();resetSteps();
+  ms({patient:{x,y},nearest:null,route:null,ambulancePos:null,
+      divideX:null,stripDelta:null,highlightIds:[],showLines:false});
+  showP('search');setStat('active','Processing Emergency');
+  setText('map-hint','Running Divide and Conquer algorithm...');
+  try{
+    const res=await req('/api/emergency/find','POST',{x,y});
+    APP.nearest=res.nearest;
+    ms({nearest:res.nearest,showLines:true});
+    showP('result');fillResult(res.nearest);
+    setStat('active','Nearest Hospital Identified');
+    setText('map-hint','Nearest hospital found — review and dispatch.');
+    renderHospTable();renderStats();
+    animSteps(res.trace||[]);
+  }catch(e){
+    console.error(e);showP('error');
+    setStat('ready','System Ready');
+    setText('map-hint','Click any location on the map to place a patient');
+  }
+}
+
+async function dispatchAmbulance(){
+  if(!APP.nearest||!APP.patient||APP.routing!=='idle')return;
+  APP.routing='routing';setBtn('routing');setStat('routing','Calculating Route...');
+  try{
+    const[rr,dr]=await Promise.all([
+      req('/api/emergency/route','POST',{hospitalId:APP.nearest.hospital.id,patient:APP.patient}),
+      req('/api/emergency/dispatch','POST',{hospitalId:APP.nearest.hospital.id,patient:APP.patient}),
+    ]);
+    APP.routing='dispatched';APP.dispatches.unshift(dr);
+    ms({route:rr.route});setBtn('done');showConfirm(APP.nearest.hospital);
+    setStat('enroute','Ambulance En Route');
+    setText('map-hint','Ambulance dispatched and en route.');
+    renderLog();renderStats();animAmb(rr.route);
+  }catch(e){console.error(e);APP.routing='idle';setBtn('idle');setStat('active','Dispatch Failed');}
+}
+
+function animAmb(route){
+  if(!route||route.length<2)return;
+  let p=0;
+  const go=()=>{
+    p=Math.min(p+.003,1);
+    const segs=route.length-1,seg=Math.min(Math.floor(p*segs),segs-1),t=p*segs-seg;
+    const a=route[seg],b=route[seg+1];
+    ms({ambulancePos:{x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}});
+    if(p<1)APP.ambRaf=requestAnimationFrame(go);else ms({ambulancePos:null});
+  };
+  APP.ambRaf=requestAnimationFrame(go);
+}
+function stopAmb(){if(APP.ambRaf)cancelAnimationFrame(APP.ambRaf);ms({ambulancePos:null});}
+
+function newEmergency(){
+  APP.patient=null;APP.nearest=null;APP.routing='idle';
+  clearTimeout(APP.algoTimer);stopAmb();resetSteps();
+  ms({patient:null,nearest:null,route:null,ambulancePos:null,divideX:null,stripDelta:null,highlightIds:[],showLines:false});
+  showP('idle');setStat('ready','System Ready');
+  setText('map-hint','Click any location on the map to place a patient');
+  renderHospTable();renderStats();
+}
+
+/* step animation */
+function animSteps(trace){
+  resetSteps();let i=0;
+  const tick=()=>{
+    if(i>0)markStep(STEPS[i-1],'done');
+    if(i<STEPS.length){
+      const id=STEPS[i];markStep(id,'active');
+      const ts=trace.find(s=>s.id===id);
+      if(ts){
+        setText(`detail-${id}`,ts.detail);
+        ms({algoStep:id,divideX:ts.divideX??null,stripDelta:ts.stripDelta??null,highlightIds:ts.highlightIds||[]});
+      }
+      i++;APP.algoTimer=setTimeout(tick,800);
+    }
+  };tick();
+}
+function markStep(id,state){
+  const el=document.getElementById(`step-${id}`),ic=document.getElementById(`icon-${id}`);
+  if(!el)return;
+  el.classList.remove('active','done');if(state)el.classList.add(state);
+  if(!ic)return;
+  ic.innerHTML=state==='done'
+    ?`<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" fill="rgba(34,197,94,.14)" stroke="#22c55e" stroke-width="1.3"/><path d="M4.5 7l2 2 3-3" stroke="#22c55e" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+    :state==='active'
+    ?`<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" fill="rgba(59,130,246,.14)" stroke="#3b82f6" stroke-width="1.3"/><circle cx="7" cy="7" r="2.5" fill="#3b82f6"/></svg>`
+    :`<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="rgba(38,51,71,.9)" stroke-width="1.3"/></svg>`;
+}
+function resetSteps(){clearTimeout(APP.algoTimer);STEPS.forEach(id=>markStep(id,''));ms({divideX:null,stripDelta:null,highlightIds:[],algoStep:null});}
+
+/* panel visibility — use style.display, never classList.hidden */
+function showP(name){
+  ['idle','search','result','error'].forEach(n=>{
+    const el=document.getElementById(`p-${n}`);if(!el)return;
+    el.style.display=n===name?(n==='result'?'flex':'block'):'none';
+  });
+}
+
+function fillResult(nearest){
+  if(!nearest)return;
+  const h=nearest.hospital;
+  const d=nearest.distanceKm!==undefined?nearest.distanceKm:(nearest.distance*100).toFixed(2);
+  const eta=nearest.etaMin!==undefined?nearest.etaMin:Math.ceil(parseFloat(d)/40*60);
+  setText('res-name',h.name);setText('res-spec',h.specialty);setText('res-beds',`${h.beds} beds`);
+  setText('res-dist',d);setText('res-eta',eta);setText('res-phone',h.phone);
+  const ph=document.getElementById('res-phone');if(ph)ph.href=`tel:${h.phone}`;
+  setBtn('idle');
+  const cf=document.getElementById('p-confirm');if(cf)cf.style.display='none';
+}
+function setBtn(state){
+  const btn=document.getElementById('btn-dispatch');if(!btn)return;
+  btn.classList.remove('done');btn.disabled=false;
+  if(state==='idle')   {btn.innerHTML=`<svg width="15" height="15" viewBox="0 0 15 15" fill="none" style="flex-shrink:0"><path d="M1 10V6.5L3.5 3H11l2 3V10H1z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/><circle cx="4" cy="10.5" r="1.5" stroke="currentColor" stroke-width="1.25"/><circle cx="11" cy="10.5" r="1.5" stroke="currentColor" stroke-width="1.25"/></svg> Dispatch Ambulance`;}
+  else if(state==='routing'){btn.textContent='Calculating Route...';btn.disabled=true;}
+  else if(state==='done')  {btn.textContent='Ambulance Dispatched';btn.disabled=true;btn.classList.add('done');}
+}
+function showConfirm(h){
+  setText('conf-name',h.name);setText('conf-phone',h.phone);
+  const cp=document.getElementById('conf-phone');if(cp)cp.href=`tel:${h.phone}`;
+  const el=document.getElementById('p-confirm');if(el)el.style.display='block';
+}
+function setStat(state,text){
+  ['sys-dot','sb-dot'].forEach(id=>{const el=document.getElementById(id);if(el)el.className=`status-dot ${state}`;});
+  setText('sys-txt',text);setText('sb-txt',text);
+}
+function setText(id,val){const el=document.getElementById(id);if(el)el.textContent=val;}
+
+/* tab switching — all via style.display */
+function showTab(name,el){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  ['dispatch','hospitals','log','stats'].forEach(n=>{
+    const p=document.getElementById(`tab-${n}`);if(p)p.style.display=n===name?'flex':'none';
+  });
+  if(name==='hospitals')renderHospTable();
+  if(name==='log')renderLog();
+  if(name==='stats')renderStats();
+}
+
+/* hospital table */
+function renderHospTable(){
+  const tb=document.getElementById('htbl-body');if(!tb)return;
+  tb.innerHTML=APP.hospitals.map((h,i)=>{
+    const col=HC[i%HC.length],nr=APP.nearest?.hospital?.id===h.id;
+    return `<tr class="${nr?'nr':''}">
+      <td><span class="h-sw" style="background:${col}"></span></td>
+      <td class="h-fn">${h.name}</td>
+      <td>${h.specialty}</td><td>${h.beds}</td>
+      <td class="h-co">${Number(h.lat).toFixed(4)}, ${Number(h.lng).toFixed(4)}</td>
+      <td><a class="h-ph" href="tel:${h.phone}">${h.phone}</a></td>
+    </tr>`;
+  }).join('');
+}
+
+/* log */
+function renderLog(){
+  const el=document.getElementById('log-list');if(!el)return;
+  if(!APP.dispatches.length){el.innerHTML='<div class="empty">No dispatches recorded this session.</div>';return;}
+  el.innerHTML=APP.dispatches.map((d,i)=>{
+    const t=new Date(d.timestamp).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+    return `<div class="log-entry">
+      <div class="log-idx">${String(APP.dispatches.length-i).padStart(2,'0')}</div>
+      <div><div class="log-name">${d.hospitalName}</div><div class="log-meta">${d.distanceKm} km &middot; ETA ${d.etaMin} min</div></div>
+      <div class="log-time">${t}</div>
+    </div>`;
+  }).join('');
+}
+async function clearLog(){APP.dispatches=[];renderLog();renderStats();try{await req('/api/dispatches','DELETE');}catch(e){}}
+
+/* stats */
+function renderStats(){
+  setText('st-total',APP.dispatches.length);setText('st-active',APP.patient?'1':'0');
+  const tot=APP.dispatches.length;
+  setText('st-avg',tot?(APP.dispatches.reduce((s,d)=>s+parseFloat(d.distanceKm||0),0)/tot).toFixed(2)+' km':'—');
+  const freq={};APP.dispatches.forEach(d=>freq[d.hospitalName]=(freq[d.hospitalName]||0)+1);
+  const sorted=Object.entries(freq).sort((a,b)=>b[1]-a[1]),max=sorted[0]?.[1]||1;
+  const fb=document.getElementById('freq-bars');if(!fb)return;
+  fb.innerHTML=sorted.length
+    ?sorted.map(([n,c],i)=>`<div class="freq-row">
+        <div class="freq-n" title="${n}">${n.split(' ')[0]}</div>
+        <div class="freq-t"><div class="freq-f" style="width:${Math.round(c/max*100)}%;background:${HC[i%HC.length]}"></div></div>
+        <span class="freq-c">${c}</span></div>`).join('')
+    :'<div class="empty">No data yet.</div>';
+}
+
+/* fetch util */
+async function req(url,method='GET',body=null){
+  const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  if(!r.ok)throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+</script>
 </body>
 </html>

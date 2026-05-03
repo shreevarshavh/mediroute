@@ -1,7 +1,7 @@
 {
-  "name": "mediroute",
+  "name": "mediroute-mangalore",
   "version": "1.0.0",
-  "description": "Emergency Hospital Finder - Closest Pair of Points",
+  "description": "Emergency Hospital Finder - Mangalore Region - Closest Pair of Points",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

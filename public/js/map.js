@@ -1,237 +1,381 @@
-// ── Canvas Map Renderer ────────────────────────────────────────────────────────
+// ── Canvas Map Renderer — Mangalore Region ────────────────────────────────────
 
-const COLORS = ['#34d399','#38bdf8','#fbbf24','#a78bfa','#f472b6','#fb923c','#4ade80','#e879f9'];
+const H_COLORS = [
+  '#3b82f6','#10b981','#f59e0b','#8b5cf6',
+  '#ec4899','#06b6d4','#84cc16','#f97316',
+  '#ef4444','#6366f1'
+];
 
-let _hospitals    = [];
-let _patient      = null;
-let _nearest      = null;
-let _route        = null;
-let _ambulancePos = null;
-let _divideX      = null;
-let _stripDelta   = null;
-let _highlightIds = [];
-let _algoStep     = null;
-let _animFrame    = null;
+let MAP = {
+  hospitals:    [],
+  patient:      null,
+  nearest:      null,
+  allDistances: [],
+  route:        null,
+  ambulancePos: null,
+  divideX:      null,
+  stripDelta:   null,
+  highlightIds: [],
+  algoStep:     null,
+  showAllLines: false,
+  _hoverPos:    null,
+};
 
+let _raf = null;
+
+// ── Init ──────────────────────────────────────────────────────────────────────
 function mapInit() {
   const canvas = document.getElementById('map');
-  if (!canvas) return;
 
   const resize = () => {
-    canvas.width  = canvas.parentElement.clientWidth;
-    canvas.height = Math.round(canvas.parentElement.clientWidth * 0.58);
+    const shell  = canvas.parentElement;
+    canvas.width  = shell.clientWidth;
+    canvas.height = shell.clientHeight;
   };
   resize();
   window.addEventListener('resize', resize);
 
-  // start draw loop
-  (function loop() {
-    mapDraw();
-    _animFrame = requestAnimationFrame(loop);
-  })();
+  canvas.addEventListener('click', onCanvasClick);
+  canvas.addEventListener('mousemove', e => {
+    const r = canvas.getBoundingClientRect();
+    MAP._hoverPos = {
+      x: (e.clientX - r.left) / r.width,
+      y: (e.clientY - r.top)  / r.height,
+    };
+  });
+  canvas.addEventListener('mouseleave', () => { MAP._hoverPos = null; });
+
+  (function loop() { drawMap(); _raf = requestAnimationFrame(loop); })();
 }
 
-function mapSetState(state) {
-  if (state.hospitals    !== undefined) _hospitals    = state.hospitals;
-  if (state.patient      !== undefined) _patient      = state.patient;
-  if (state.nearest      !== undefined) _nearest      = state.nearest;
-  if (state.route        !== undefined) _route        = state.route;
-  if (state.ambulancePos !== undefined) _ambulancePos = state.ambulancePos;
-  if (state.divideX      !== undefined) _divideX      = state.divideX;
-  if (state.stripDelta   !== undefined) _stripDelta   = state.stripDelta;
-  if (state.highlightIds !== undefined) _highlightIds = state.highlightIds;
-  if (state.algoStep     !== undefined) _algoStep     = state.algoStep;
-}
+function mapSet(u) { Object.assign(MAP, u); }
 
-function mapGetClickCoords(e) {
+function mapGetCoords(e) {
   const canvas = document.getElementById('map');
-  const rect = canvas.getBoundingClientRect();
-  const scaleX = canvas.width  / rect.width;
-  const scaleY = canvas.height / rect.height;
+  const r = canvas.getBoundingClientRect();
   return {
-    x: ((e.clientX - rect.left) * scaleX) / canvas.width,
-    y: ((e.clientY - rect.top)  * scaleY) / canvas.height,
+    x: (e.clientX - r.left) / r.width,
+    y: (e.clientY - r.top)  / r.height,
   };
 }
 
-function mapDraw() {
+// ── Draw ──────────────────────────────────────────────────────────────────────
+function drawMap() {
   const canvas = document.getElementById('map');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
+  if (!W || !H) return;
 
-  // background
-  ctx.fillStyle = '#0a1628';
+  ctx.clearRect(0, 0, W, H);
+
+  // Background
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#070d1a');
+  bg.addColorStop(1, '#090f1e');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // grid
-  ctx.strokeStyle = 'rgba(148,163,184,0.06)';
+  drawGrid(ctx, W, H);
+  drawRoads(ctx, W, H);
+  drawWater(ctx, W, H);
+  drawDivide(ctx, W, H);
+  drawStrip(ctx, W, H);
+  drawAllLines(ctx, W, H);
+  drawNearestLine(ctx, W, H);
+  drawRoute(ctx, W, H);
+  drawHospitals(ctx, W, H);
+  drawPatient(ctx, W, H);
+  drawAmbulance(ctx, W, H);
+}
+
+function drawGrid(ctx, W, H) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.028)';
   ctx.lineWidth = 1;
-  for (let i = 1; i < 12; i++) { ctx.beginPath(); ctx.moveTo(i*W/12,0); ctx.lineTo(i*W/12,H); ctx.stroke(); }
-  for (let j = 1; j < 10; j++) { ctx.beginPath(); ctx.moveTo(0,j*H/10); ctx.lineTo(W,j*H/10); ctx.stroke(); }
+  for (let i = 1; i < 16; i++) {
+    ctx.beginPath(); ctx.moveTo(i*W/16, 0); ctx.lineTo(i*W/16, H); ctx.stroke();
+  }
+  for (let j = 1; j < 12; j++) {
+    ctx.beginPath(); ctx.moveTo(0, j*H/12); ctx.lineTo(W, j*H/12); ctx.stroke();
+  }
+  ctx.restore();
+}
 
-  // city blocks
-  [[1,1,2,1],[4,0,3,2],[8,1,2,2],[0,3,1,3],[3,3,2,2],[6,3,3,2],[9,3,2,3],[1,5,2,2],[4,6,3,2],[8,5,2,3],[0,7,3,2],[5,7,2,2]].forEach(([cx,cy,bw,bh]) => {
-    ctx.fillStyle = 'rgba(30,41,59,0.45)';
-    ctx.fillRect(cx/12*W+2, cy/10*H+2, bw/12*W-4, bh/10*H-4);
-  });
+function drawWater(ctx, W, H) {
+  // Arabian Sea hint — left edge
+  const g = ctx.createLinearGradient(0, 0, W*0.1, 0);
+  g.addColorStop(0, 'rgba(6,182,212,0.08)');
+  g.addColorStop(1, 'rgba(6,182,212,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W*0.1, H);
+}
 
-  // divide line
-  if (_divideX !== null) {
-    const dx = _divideX * W;
+function drawRoads(ctx, W, H) {
+  const roads = [
+    // NH 66 — main N-S artery
+    [[0.42,0.02],[0.43,0.25],[0.44,0.50],[0.44,0.75],[0.45,1.0]],
+    // Hampankatta-Kankanady
+    [[0.0,0.44],[0.20,0.44],[0.42,0.43],[0.65,0.42]],
+    // Mangalore-Udupi road (NE)
+    [[0.44,0.10],[0.60,0.14],[0.78,0.08],[0.95,0.04]],
+    // Bejai main road
+    [[0.44,0.54],[0.55,0.59],[0.70,0.64],[0.85,0.68]],
+    // Light House Hill
+    [[0.18,0.28],[0.30,0.36],[0.42,0.43]],
+    // KS Rao road
+    [[0.36,0.57],[0.42,0.50],[0.44,0.42]],
+    // Pandeshwar-Kodialbail
+    [[0.44,0.43],[0.55,0.38],[0.68,0.34]],
+    // Falnir road
+    [[0.44,0.30],[0.52,0.26],[0.64,0.22]],
+  ];
+
+  roads.forEach((pts, i) => {
     ctx.save();
-    ctx.strokeStyle = 'rgba(167,139,250,0.55)';
+    // Glow
+    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+    ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(pts[0][0]*W, pts[0][1]*H);
+    pts.slice(1).forEach(([x,y]) => ctx.lineTo(x*W, y*H)); ctx.stroke();
+    // Road
+    ctx.strokeStyle = 'rgba(148,163,184,0.1)';
     ctx.lineWidth = 1.5;
-    ctx.setLineDash([6,4]);
-    ctx.beginPath(); ctx.moveTo(dx,0); ctx.lineTo(dx,H); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(167,139,250,0.5)';
-    ctx.font = '10px Space Mono';
-    ctx.fillText('LEFT',  dx - 38, 16);
-    ctx.fillText('RIGHT', dx + 6,  16);
+    ctx.beginPath(); ctx.moveTo(pts[0][0]*W, pts[0][1]*H);
+    pts.slice(1).forEach(([x,y]) => ctx.lineTo(x*W, y*H)); ctx.stroke();
     ctx.restore();
-  }
+  });
+}
 
-  // strip highlight
-  if (_divideX !== null && _stripDelta !== null) {
-    const dx = _divideX * W, sw = _stripDelta * W;
+function drawDivide(ctx, W, H) {
+  if (MAP.divideX === null) return;
+  const dx = MAP.divideX * W;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(139,92,246,0.5)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([6,4]);
+  ctx.beginPath(); ctx.moveTo(dx,0); ctx.lineTo(dx,H); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font = '500 9px JetBrains Mono';
+  ctx.fillStyle = 'rgba(139,92,246,0.6)';
+  ctx.textAlign = 'right';
+  ctx.fillText('LEFT', dx - 6, 16);
+  ctx.textAlign = 'left';
+  ctx.fillText('RIGHT', dx + 6, 16);
+  ctx.restore();
+}
+
+function drawStrip(ctx, W, H) {
+  if (MAP.divideX === null || MAP.stripDelta === null) return;
+  const dx = MAP.divideX * W;
+  const sw = MAP.stripDelta * W;
+  ctx.save();
+  ctx.fillStyle = 'rgba(59,130,246,0.05)';
+  ctx.fillRect(dx-sw, 0, sw*2, H);
+  ctx.strokeStyle = 'rgba(59,130,246,0.2)';
+  ctx.lineWidth = 1; ctx.setLineDash([3,4]);
+  ctx.strokeRect(dx-sw, 0, sw*2, H);
+  ctx.setLineDash([]);
+  ctx.font = '500 8px JetBrains Mono';
+  ctx.fillStyle = 'rgba(59,130,246,0.35)';
+  ctx.textAlign = 'center';
+  ctx.fillText('STRIP', dx - sw*0.5, H - 8);
+  ctx.fillText('STRIP', dx + sw*0.5, H - 8);
+  ctx.restore();
+}
+
+function drawAllLines(ctx, W, H) {
+  if (!MAP.patient || !MAP.showAllLines) return;
+  MAP.hospitals.forEach(h => {
+    if (MAP.nearest?.hospital?.id === h.id) return;
     ctx.save();
-    ctx.fillStyle   = 'rgba(56,189,248,0.06)';
-    ctx.fillRect(dx - sw, 0, sw * 2, H);
-    ctx.strokeStyle = 'rgba(56,189,248,0.2)';
-    ctx.lineWidth = 1; ctx.setLineDash([4,4]);
-    ctx.strokeRect(dx - sw, 0, sw * 2, H);
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2,5]);
+    ctx.beginPath();
+    ctx.moveTo(MAP.patient.x*W, MAP.patient.y*H);
+    ctx.lineTo(h.x*W, h.y*H);
+    ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
-  }
+  });
+}
 
-  // route path
-  if (_route && _route.length >= 2) {
+function drawNearestLine(ctx, W, H) {
+  if (!MAP.nearest || !MAP.patient || MAP.route) return;
+  const px = MAP.patient.x*W, py = MAP.patient.y*H;
+  const nx = MAP.nearest.hospital.x*W, ny = MAP.nearest.hospital.y*H;
+
+  ctx.save();
+  // Glow
+  ctx.strokeStyle = 'rgba(16,185,129,0.12)';
+  ctx.lineWidth = 12; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(nx,ny); ctx.stroke();
+  // Line
+  ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.5;
+  ctx.setLineDash([8,4]);
+  ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(nx,ny); ctx.stroke();
+  ctx.setLineDash([]);
+  // Distance label
+  const mx=(px+nx)/2, my=(py+ny)/2;
+  const dist = MAP.nearest.distanceKm || (MAP.nearest.distance*100).toFixed(1);
+  const lbl  = `${dist} km`;
+  ctx.font = '500 10px JetBrains Mono';
+  const tw = ctx.measureText(lbl).width;
+  ctx.fillStyle = 'rgba(7,13,26,0.92)';
+  ctx.beginPath(); ctx.roundRect(mx-tw/2-7, my-10, tw+14, 20, 5); ctx.fill();
+  ctx.strokeStyle = 'rgba(16,185,129,0.3)'; ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#6ee7b7';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(lbl, mx, my);
+  ctx.restore();
+}
+
+function drawRoute(ctx, W, H) {
+  if (!MAP.route || MAP.route.length < 2) return;
+  ctx.save();
+  // Glow
+  ctx.strokeStyle = 'rgba(245,158,11,0.12)';
+  ctx.lineWidth = 14; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(MAP.route[0].x*W, MAP.route[0].y*H);
+  MAP.route.slice(1).forEach(p => ctx.lineTo(p.x*W, p.y*H)); ctx.stroke();
+  // Road
+  ctx.strokeStyle = 'rgba(245,158,11,0.3)'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(MAP.route[0].x*W, MAP.route[0].y*H);
+  MAP.route.slice(1).forEach(p => ctx.lineTo(p.x*W, p.y*H)); ctx.stroke();
+  // Dashes
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2;
+  ctx.setLineDash([10,8]); ctx.lineDashOffset = -((Date.now()/50)%18);
+  ctx.beginPath(); ctx.moveTo(MAP.route[0].x*W, MAP.route[0].y*H);
+  MAP.route.slice(1).forEach(p => ctx.lineTo(p.x*W, p.y*H)); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function drawHospitals(ctx, W, H) {
+  MAP.hospitals.forEach((h, i) => {
+    const cx = h.x*W, cy = h.y*H;
+    const color      = H_COLORS[i % H_COLORS.length];
+    const isNearest  = MAP.nearest?.hospital?.id === h.id;
+    const isHighlit  = MAP.highlightIds.includes(h.id);
+    const isDimmed   = MAP.highlightIds.length > 0 && !isHighlit && !isNearest;
+
     ctx.save();
-    ctx.strokeStyle = 'rgba(251,191,36,0.2)';
-    ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.beginPath(); ctx.moveTo(_route[0].x*W, _route[0].y*H);
-    _route.slice(1).forEach(p => ctx.lineTo(p.x*W, p.y*H)); ctx.stroke();
-    ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2;
-    ctx.setLineDash([8,6]); ctx.lineDashOffset = -((Date.now()/50) % 14);
-    ctx.beginPath(); ctx.moveTo(_route[0].x*W, _route[0].y*H);
-    _route.slice(1).forEach(p => ctx.lineTo(p.x*W, p.y*H)); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
+    ctx.globalAlpha = isDimmed ? 0.2 : 1;
 
-  // nearest line
-  if (_nearest && _patient && !_route) {
-    const px=_patient.x*W, py=_patient.y*H;
-    const nx=_nearest.hospital.x*W, ny=_nearest.hospital.y*H;
-    ctx.save();
-    ctx.strokeStyle = 'rgba(52,211,153,0.25)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(nx,ny); ctx.stroke();
-    ctx.strokeStyle = '#34d399'; ctx.lineWidth = 1.5;
-    ctx.setLineDash([6,4]);
-    ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(nx,ny); ctx.stroke();
-    ctx.setLineDash([]);
-    // distance label
-    const mx=(px+nx)/2, my=(py+ny)/2;
-    ctx.fillStyle = 'rgba(15,23,42,0.88)';
-    ctx.beginPath(); ctx.roundRect(mx-30,my-11,60,20,4); ctx.fill();
-    ctx.fillStyle = '#34d399'; ctx.font = '10px Space Mono'; ctx.textAlign = 'center';
-    ctx.fillText(`${(_nearest.distance*100).toFixed(1)} km`, mx, my+3);
-    ctx.restore();
-  }
-
-  // hospitals
-  _hospitals.forEach((h, i) => {
-    const cx = h.x * W, cy = h.y * H;
-    const color = COLORS[i % COLORS.length];
-    const isNearest = _nearest?.hospital?.id === h.id;
-    const isHighlit = _highlightIds.includes(h.id);
-    const active    = isNearest || isHighlit;
-
-    // glow for nearest
-    if (isNearest && _algoStep === 'result') {
-      ctx.save();
-      const g = ctx.createRadialGradient(cx,cy,8,cx,cy,36);
-      g.addColorStop(0, color + '44'); g.addColorStop(1, color + '00');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx,cy,36,0,Math.PI*2); ctx.fill();
-      ctx.restore();
+    // Nearest glow
+    if (isNearest && MAP.algoStep === 'result') {
+      const pulse = (Math.sin(Date.now()/500) + 1) / 2;
+      const g = ctx.createRadialGradient(cx,cy,4,cx,cy,36);
+      g.addColorStop(0, `rgba(16,185,129,${0.2 + pulse*0.1})`);
+      g.addColorStop(1, 'rgba(16,185,129,0)');
+      ctx.globalAlpha = isDimmed ? 0 : 1;
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx,cy,36,0,Math.PI*2); ctx.fill();
     }
 
-    // ring
-    if (active) {
-      ctx.save();
-      ctx.strokeStyle = isNearest ? '#34d399' : color;
-      ctx.lineWidth   = isNearest ? 2.5 : 1.5;
-      if (!isNearest) ctx.setLineDash([4,3]);
-      ctx.beginPath(); ctx.arc(cx,cy,22,0,Math.PI*2); ctx.stroke();
+    ctx.globalAlpha = isDimmed ? 0.2 : 1;
+
+    // Ring
+    if (isHighlit || isNearest) {
+      ctx.strokeStyle = isNearest ? '#10b981' : color;
+      ctx.lineWidth   = isNearest ? 2 : 1.2;
+      ctx.globalAlpha = isDimmed ? 0 : (isNearest ? 1 : 0.7);
+      if (!isNearest) ctx.setLineDash([3,3]);
+      ctx.beginPath(); ctx.arc(cx,cy,20,0,Math.PI*2); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.restore();
     }
 
-    // icon box
-    const sz = isNearest ? 20 : 16;
-    ctx.save();
-    ctx.fillStyle   = isNearest ? '#34d399' : color;
-    ctx.shadowColor = isNearest ? '#34d399' : color;
-    ctx.shadowBlur  = active ? 12 : 5;
-    ctx.beginPath(); ctx.roundRect(cx-sz/2, cy-sz/2, sz, sz, 4); ctx.fill();
-    ctx.restore();
+    ctx.globalAlpha = isDimmed ? 0.2 : 1;
 
-    // cross symbol
-    ctx.save();
-    ctx.strokeStyle = '#0a1628'; ctx.lineWidth = isNearest ? 2.5 : 2; ctx.lineCap = 'round';
-    const arm = sz * 0.28;
+    // Hospital icon
+    const sz = isNearest ? 18 : 14;
+    ctx.shadowColor = isNearest ? '#10b981' : color;
+    ctx.shadowBlur  = isNearest ? 16 : isHighlit ? 10 : 4;
+    ctx.fillStyle   = isNearest ? '#10b981' : color;
+    ctx.beginPath(); ctx.roundRect(cx-sz/2, cy-sz/2, sz, sz, 3); ctx.fill();
+
+    // Cross
+    ctx.shadowBlur  = 0;
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = isNearest ? 2.5 : 2; ctx.lineCap = 'round';
+    const arm = sz * 0.27;
     ctx.beginPath(); ctx.moveTo(cx-arm,cy); ctx.lineTo(cx+arm,cy); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(cx,cy-arm); ctx.lineTo(cx,cy+arm); ctx.stroke();
-    ctx.restore();
 
-    // name label
-    ctx.save();
-    ctx.fillStyle  = active ? '#f1f5f9' : 'rgba(148,163,184,0.8)';
-    ctx.font       = `${active?'500':'400'} 10px DM Sans`;
-    ctx.textAlign  = 'center';
-    ctx.shadowBlur = 0;
-    ctx.fillText(h.name, cx, cy + sz/2 + 13);
+    // Label
+    ctx.globalAlpha = isDimmed ? 0.15 : (isNearest||isHighlit ? 1 : 0.65);
+    ctx.shadowBlur  = 0;
+    const words = h.name.split(' ');
+    const lbl   = words.length > 1 ? `${words[0]} ${words[1]}` : words[0];
+    ctx.font = `${isNearest?'600':'500'} 9px Instrument Sans, sans-serif`;
+    const tw = ctx.measureText(lbl).width;
+    ctx.fillStyle = 'rgba(7,13,26,0.85)';
+    ctx.beginPath(); ctx.roundRect(cx-tw/2-4, cy+sz/2+2, tw+8, 13, 3); ctx.fill();
+    ctx.fillStyle = isNearest ? '#6ee7b7' : color;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(lbl, cx, cy+sz/2+9);
+
     ctx.restore();
   });
+}
 
-  // patient marker
-  if (_patient) {
-    const px = _patient.x * W, py = _patient.y * H, now = Date.now();
-    for (let r = 0; r < 2; r++) {
-      const ph = ((now/1200 + r*0.5) % 1);
-      ctx.save();
-      ctx.beginPath(); ctx.arc(px, py, 12 + ph*24, 0, Math.PI*2);
-      ctx.strokeStyle = `rgba(248,113,113,${0.55*(1-ph)})`; ctx.lineWidth = 1.5;
-      ctx.stroke(); ctx.restore();
-    }
+function drawPatient(ctx, W, H) {
+  if (!MAP.patient) return;
+  const px = MAP.patient.x*W, py = MAP.patient.y*H;
+  const now = Date.now();
+
+  // Pulse rings
+  for (let r = 0; r < 3; r++) {
+    const ph = ((now/1600 + r*0.33) % 1);
     ctx.save();
-    ctx.fillStyle = '#f87171'; ctx.shadowColor = '#f87171'; ctx.shadowBlur = 16;
-    ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI*2); ctx.fill();
-    ctx.restore();
-    ctx.save();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI*2); ctx.fill();
-    ctx.restore();
-    // label
-    ctx.save();
-    ctx.fillStyle = 'rgba(15,23,42,0.88)';
-    ctx.beginPath(); ctx.roundRect(px-26, py+14, 52,16, 4); ctx.fill();
-    ctx.fillStyle = '#f87171'; ctx.font = '500 9px Space Mono'; ctx.textAlign = 'center';
-    ctx.fillText('PATIENT', px, py+25);
+    ctx.beginPath(); ctx.arc(px,py, 8+ph*24, 0, Math.PI*2);
+    ctx.strokeStyle = `rgba(239,68,68,${0.4*(1-ph)})`;
+    ctx.lineWidth = 1.2; ctx.stroke();
     ctx.restore();
   }
 
-  // ambulance
-  if (_ambulancePos) {
-    const ax = _ambulancePos.x * W, ay = _ambulancePos.y * H;
-    ctx.save();
-    ctx.fillStyle = '#fbbf24'; ctx.shadowColor = '#fbbf24'; ctx.shadowBlur = 20;
-    ctx.beginPath(); ctx.roundRect(ax-14, ay-10, 28, 20, 5); ctx.fill();
-    ctx.fillStyle = '#0a1628'; ctx.font = 'bold 14px sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowBlur = 0;
-    ctx.fillText('🚑', ax, ay);
-    ctx.restore();
-  }
+  // Core
+  ctx.save();
+  ctx.fillStyle = '#ef4444'; ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 18;
+  ctx.beginPath(); ctx.arc(px,py,9,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(px,py,3.5,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // Label
+  ctx.save();
+  const lbl = 'PATIENT';
+  ctx.font = '500 8px JetBrains Mono';
+  const tw = ctx.measureText(lbl).width;
+  ctx.fillStyle = 'rgba(7,13,26,0.9)';
+  ctx.beginPath(); ctx.roundRect(px-tw/2-5, py+13, tw+10, 14, 3); ctx.fill();
+  ctx.strokeStyle = 'rgba(239,68,68,0.3)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = '#fca5a5';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(lbl, px, py+20);
+  ctx.restore();
+}
+
+function drawAmbulance(ctx, W, H) {
+  if (!MAP.ambulancePos) return;
+  const ax = MAP.ambulancePos.x*W, ay = MAP.ambulancePos.y*H;
+
+  ctx.save();
+  // Glow
+  ctx.shadowColor = '#f59e0b'; ctx.shadowBlur = 20;
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath(); ctx.roundRect(ax-14, ay-9, 28, 18, 4); ctx.fill();
+  ctx.restore();
+
+  // Icon — simple ambulance silhouette
+  ctx.save();
+  ctx.fillStyle = '#0d1320';
+  ctx.font = 'bold 10px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('AMB', ax, ay);
+  ctx.restore();
 }
